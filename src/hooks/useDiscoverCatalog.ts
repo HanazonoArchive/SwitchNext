@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CuratedNoteSummary } from "@/components/discovery/CatalogResultsView";
-import { PAGE_SIZE } from "@/lib/storage/catalogConstants";
+import { DEFAULT_FILTERS, PAGE_SIZE } from "@/lib/storage/catalogConstants";
 import {
   readBrowserDiscoverCache,
   writeBrowserDiscoverCache,
@@ -15,16 +15,25 @@ import type {
   SortOrder,
 } from "@/lib/types";
 
+const INITIAL_DEFAULT_REQUEST_KEY = JSON.stringify({
+  filters: DEFAULT_FILTERS,
+  library: [],
+  sortBy: "recommended",
+  page: 1,
+  pageSize: PAGE_SIZE,
+});
+
 interface UseDiscoverCatalogParams {
   filters: DiscoverFilters;
   library: LibraryEntry[];
   sortBy: SortOrder;
   page: number;
   refreshNonce: number;
+  initialData?: DiscoverResponse | null;
 }
 
 /**
- * Manages `/api/discover` fetching with browser cache hydration and shelf/browse deduplication.
+ * Manages `/api/discover` fetching with SSR initial hydration, browser cache, and shelf deduplication.
  */
 export function useDiscoverCatalog({
   filters,
@@ -32,6 +41,7 @@ export function useDiscoverCatalog({
   sortBy,
   page,
   refreshNonce,
+  initialData = null,
 }: UseDiscoverCatalogParams) {
   const requestKey = useMemo(
     () =>
@@ -51,7 +61,17 @@ export function useDiscoverCatalog({
     data: DiscoverResponse | null;
     error: string | null;
     fromBrowserCache: boolean;
-  }>({ key: "", nonce: -1, data: null, error: null, fromBrowserCache: false });
+  }>(() =>
+    initialData
+      ? {
+          key: INITIAL_DEFAULT_REQUEST_KEY,
+          nonce: 0,
+          data: initialData,
+          error: null,
+          fromBrowserCache: false,
+        }
+      : { key: "", nonce: -1, data: null, error: null, fromBrowserCache: false }
+  );
 
   const lastForcedNonceRef = useRef(0);
 
@@ -62,6 +82,30 @@ export function useDiscoverCatalog({
     lastForcedNonceRef.current = refreshNonce;
 
     const load = async () => {
+      if (
+        !isForced &&
+        initialData &&
+        requestKey === INITIAL_DEFAULT_REQUEST_KEY
+      ) {
+        writeBrowserDiscoverCache(requestKey, initialData);
+        if (active) {
+          setResultState((prev) =>
+            prev.key === requestKey &&
+            prev.nonce === refreshNonce &&
+            prev.data === initialData
+              ? prev
+              : {
+                  key: requestKey,
+                  nonce: refreshNonce,
+                  data: initialData,
+                  error: null,
+                  fromBrowserCache: true,
+                }
+          );
+        }
+        return;
+      }
+
       if (!isForced) {
         const cached = readBrowserDiscoverCache(requestKey);
         if (cached) {
@@ -126,7 +170,7 @@ export function useDiscoverCatalog({
       active = false;
       controller.abort();
     };
-  }, [filters, library, sortBy, page, requestKey, refreshNonce]);
+  }, [filters, library, sortBy, page, requestKey, refreshNonce, initialData]);
 
   const isUpToDate =
     resultState.key === requestKey && resultState.nonce === refreshNonce;

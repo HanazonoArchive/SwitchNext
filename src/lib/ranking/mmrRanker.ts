@@ -62,10 +62,12 @@ export interface RankOptions {
   desiredTags?: string[];
   avoidTags?: string[];
   topK?: number;
+  precomputedIdf?: Map<string, number>;
+  getPrecomputedVector?: (g: GameRecord) => Map<string, number>;
 }
 
 /**
- * Deterministic Stage-2 Math Ranker + Maximal Marginal Relevance (MMR) Diversity Selector.
+ * Deterministic Stage-2 Math Ranker + Incremental Maximal Marginal Relevance (MMR) Selector.
  */
 export function rankCandidatesWithMMR(options: RankOptions): {
   ranked: RankedGame[];
@@ -80,9 +82,23 @@ export function rankCandidatesWithMMR(options: RankOptions): {
     desiredTags = [],
     avoidTags = [],
     topK = 35,
+    precomputedIdf,
+    getPrecomputedVector,
   } = options;
 
-  const idf = buildIdfMap(catalogForIdf.length > 0 ? catalogForIdf : candidates);
+  const idf =
+    precomputedIdf ??
+    buildIdfMap(catalogForIdf.length > 0 ? catalogForIdf : candidates);
+
+  const localVectors = new Map<number, Map<string, number>>();
+  const getVec = (g: GameRecord): Map<string, number> => {
+    if (getPrecomputedVector) return getPrecomputedVector(g);
+    const hit = localVectors.get(g.id);
+    if (hit) return hit;
+    const v = toTfIdfVector(g, idf);
+    localVectors.set(g.id, v);
+    return v;
+  };
 
   const lovedGames = library
     .filter((e) => e.status === "loved")
@@ -97,12 +113,22 @@ export function rankCandidatesWithMMR(options: RankOptions): {
     .map((e) => libraryGamesMap.get(e.gameId))
     .filter((g): g is GameRecord => Boolean(g));
 
+  // Precompute library vectors once instead of rebuilding per candidate game.
+  const lovedVectors = lovedGames.map((g) => ({
+    title: g.title,
+    vec: getVec(g),
+  }));
+  const ownedVectors = ownedGames.map((g) => ({
+    title: g.title,
+    vec: getVec(g),
+  }));
+
   // Rocchio Taste Vector: u = alpha * avg(Loved) + beta * avg(Owned) - gamma * avg(Disliked)
   const userVec = new Map<string, number>();
   const addAveraged = (group: GameRecord[], weight: number) => {
     if (group.length === 0) return;
     for (const g of group) {
-      const vec = toTfIdfVector(g, idf);
+      const vec = getVec(g);
       for (const [k, v] of vec.entries()) {
         userVec.set(k, (userVec.get(k) ?? 0) + (weight * v) / group.length);
       }
@@ -134,6 +160,8 @@ export function rankCandidatesWithMMR(options: RankOptions): {
     desiredTags.length === 0 &&
     (filters.starterVibes?.length ?? 0) === 0;
   const weights = getModeWeights(filters.mode, coldStart);
+  const hasTasteVector = userVec.size > 0;
+  const hasPullCandidates = lovedVectors.length > 0 || ownedVectors.length > 0;
 
   const lovedFranchises = new Set(
     lovedGames
@@ -146,7 +174,6 @@ export function rankCandidatesWithMMR(options: RankOptions): {
       .filter((id): id is number => id != null)
   );
 
-  const candidateVectors = new Map<number, Map<string, number>>();
   const scored: RankedGame[] = [];
 
   for (const g of candidates) {
@@ -158,10 +185,12 @@ export function rankCandidatesWithMMR(options: RankOptions): {
       continue;
     }
 
-    const gVec = toTfIdfVector(g, idf);
-    candidateVectors.set(g.id, gVec);
+    // Skip vector allocation across the full catalog when userVec is empty (cold start).
+    const gVec = hasTasteVector || hasPullCandidates ? getVec(g) : null;
+    const { score: cosSim, topOverlap } = gVec
+      ? cosineSimilarityMaps(userVec, gVec)
+      : { score: 0, topOverlap: [] as string[] };
 
-    const { score: cosSim, topOverlap } = cosineSimilarityMaps(userVec, gVec);
     const tasteMatch = coldStart
       ? Math.max(0, Math.min(1, (cosSim + 0.2) / 1.2))
       : Math.max(0, Math.min(1, cosSim));
@@ -177,11 +206,11 @@ export function rankCandidatesWithMMR(options: RankOptions): {
         pulledBy.push(loved.title);
       }
     }
-    if (pulledBy.length === 0 && lovedGames.length > 0) {
+    if (pulledBy.length === 0 && lovedVectors.length > 0 && gVec) {
       let bestSim = 0;
       let bestLovedTitle = "";
-      for (const loved of lovedGames) {
-        const s = cosineSimilarityMaps(toTfIdfVector(loved, idf), gVec).score;
+      for (const loved of lovedVectors) {
+        const s = cosineSimilarityMaps(loved.vec, gVec).score;
         if (s > bestSim) {
           bestSim = s;
           bestLovedTitle = loved.title;
@@ -189,11 +218,11 @@ export function rankCandidatesWithMMR(options: RankOptions): {
       }
       if (bestSim >= 0.25 && bestLovedTitle) pulledBy.push(bestLovedTitle);
     }
-    if (pulledBy.length === 0 && ownedGames.length > 0) {
+    if (pulledBy.length === 0 && ownedVectors.length > 0 && gVec) {
       let bestSim = 0;
       let bestOwnedTitle = "";
-      for (const owned of ownedGames) {
-        const s = cosineSimilarityMaps(toTfIdfVector(owned, idf), gVec).score;
+      for (const owned of ownedVectors) {
+        const s = cosineSimilarityMaps(owned.vec, gVec).score;
         if (s > bestSim) {
           bestSim = s;
           bestOwnedTitle = owned.title;
@@ -274,12 +303,23 @@ export function rankCandidatesWithMMR(options: RankOptions): {
 
   scored.sort((a, b) => b.scores.composite - a.scores.composite);
 
-  // Maximal Marginal Relevance (MMR) Diversity Reranking
+  // Incremental O(K * poolLimit) MMR Diversity Reranking: tracks max similarity to
+  // all previously selected items without rescanning already chosen games each step.
   const poolLimit = Math.min(scored.length, 150);
   const remaining = scored.slice(0, poolLimit);
   const selected: RankedGame[] = [];
   const mmrLambda = coldStart ? 0.78 : 0.86;
   const mmrTarget = Math.min(topK, poolLimit);
+
+  const poolVectors = new Map<number, Map<string, number>>();
+  const maxSimById = new Map<number, number>();
+  for (const item of remaining) {
+    poolVectors.set(item.game.id, getVec(item.game));
+    maxSimById.set(item.game.id, 0);
+  }
+
+  let lastChosen: RankedGame | null = null;
+  let lastChosenVec: Map<string, number> | null = null;
 
   while (selected.length < mmrTarget && remaining.length > 0) {
     let bestIdx = 0;
@@ -288,19 +328,21 @@ export function rankCandidatesWithMMR(options: RankOptions): {
     for (let i = 0; i < remaining.length; i++) {
       const cand = remaining[i];
       const rel = cand.scores.composite / 100;
-      let maxSim = 0;
-      const cVec = candidateVectors.get(cand.game.id)!;
+      let maxSim = maxSimById.get(cand.game.id) ?? 0;
 
-      for (const chosen of selected) {
-        const sVec = candidateVectors.get(chosen.game.id)!;
-        let sim = cosineSimilarityMaps(cVec, sVec).score;
+      if (lastChosen && lastChosenVec) {
+        const cVec = poolVectors.get(cand.game.id)!;
+        let sim = cosineSimilarityMaps(cVec, lastChosenVec).score;
         if (
           cand.game.franchiseId != null &&
-          chosen.game.franchiseId === cand.game.franchiseId
+          lastChosen.game.franchiseId === cand.game.franchiseId
         ) {
           sim = Math.max(sim, 0.85);
         }
-        if (sim > maxSim) maxSim = sim;
+        if (sim > maxSim) {
+          maxSim = sim;
+          maxSimById.set(cand.game.id, maxSim);
+        }
       }
 
       const mmrScore = mmrLambda * rel - (1 - mmrLambda) * maxSim;
@@ -310,7 +352,10 @@ export function rankCandidatesWithMMR(options: RankOptions): {
       }
     }
 
-    selected.push(remaining.splice(bestIdx, 1)[0]);
+    const chosen = remaining.splice(bestIdx, 1)[0];
+    selected.push(chosen);
+    lastChosen = chosen;
+    lastChosenVec = poolVectors.get(chosen.game.id)!;
   }
 
   if (selected.length < topK && scored.length > selected.length) {

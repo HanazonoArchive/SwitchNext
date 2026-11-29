@@ -26,6 +26,7 @@ interface CatalogResultsViewProps {
   data: DiscoverResponse | null;
   loading: boolean;
   errorMsg: string | null;
+  hasInitialData?: boolean;
   mode: DiscoveryMode;
   sortBy: SortOrder;
   viewMode: ViewMode;
@@ -60,6 +61,7 @@ export function CatalogResultsView({
   data,
   loading,
   errorMsg,
+  hasInitialData = false,
   mode,
   sortBy,
   viewMode,
@@ -81,9 +83,14 @@ export function CatalogResultsView({
   onLibraryAction,
 }: CatalogResultsViewProps) {
   const resultsRef = useRef<HTMLDivElement>(null);
+  const skipInitialStaggerRef = useRef(hasInitialData);
 
   useEffect(() => {
     if (!data || loading || !resultsRef.current) return;
+    if (skipInitialStaggerRef.current) {
+      skipInitialStaggerRef.current = false;
+      return;
+    }
     const scope = createScope({
       root: resultsRef,
       mediaQueries: { reduceMotion: "(prefers-reduced-motion)" },

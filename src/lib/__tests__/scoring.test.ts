@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getSeedCatalog } from "./testCatalog";
+import { buildIdfMap, toTfIdfVector } from "../ranking/text";
 import {
   classifyReleaseOrigin,
   computeBayesianAndEffectiveQuality,
@@ -263,5 +264,41 @@ describe("Mathematical Scoring & Anti-Slop Suite", () => {
     });
     expect(cold.coldStart).toBe(true);
     expect(cold.ranked[0].scores.quality).toBeGreaterThan(70);
+  });
+
+  it("Precomputed IDF & vector cache produce identical rankings to direct computation", () => {
+    const catalog = getSeedCatalog().filter((g) => g.craftLegitimacyScore >= 35);
+    const idf = buildIdfMap(catalog);
+    const vecCache = new Map<number, Map<string, number>>();
+    const getVector = (g: (typeof catalog)[number]) => {
+      const hit = vecCache.get(g.id);
+      if (hit) return hit;
+      const v = toTfIdfVector(g, idf);
+      vecCache.set(g.id, v);
+      return v;
+    };
+
+    const directCold = rankCandidatesWithMMR({
+      catalogForIdf: catalog,
+      candidates: catalog,
+      library: [],
+      libraryGamesMap: new Map(),
+      filters: BASE_FILTERS,
+      topK: 25,
+    });
+    const cachedCold = rankCandidatesWithMMR({
+      catalogForIdf: catalog,
+      candidates: catalog,
+      library: [],
+      libraryGamesMap: new Map(),
+      filters: BASE_FILTERS,
+      topK: 25,
+      precomputedIdf: idf,
+      getPrecomputedVector: getVector,
+    });
+
+    expect(cachedCold.ranked.map((r) => [r.game.id, r.scores.composite])).toEqual(
+      directCold.ranked.map((r) => [r.game.id, r.scores.composite])
+    );
   });
 });

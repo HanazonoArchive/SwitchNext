@@ -27,8 +27,10 @@ import {
   subscribePrefs,
   writePrefs,
 } from "@/lib/storage/prefsStore";
+import type { FxRatesResponse } from "@/lib/fxService";
 import type {
   DiscoverFilters,
+  DiscoverResponse,
   GameRecord,
   LibraryStatus,
   SortOrder,
@@ -47,10 +49,18 @@ import { FilterSidebar } from "./layout/FilterSidebar";
 
 const emptySubscribe = () => () => {};
 
+interface SwitchNextAppProps {
+  initialData?: DiscoverResponse | null;
+  initialFxRates?: FxRatesResponse | null;
+}
+
 /**
  * Top-level discovery workspace orchestrating header, filter sidebar, modes, results, and drawers.
  */
-export function SwitchNextApp() {
+export function SwitchNextApp({
+  initialData = null,
+  initialFxRates = null,
+}: SwitchNextAppProps = {}) {
   const isMounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -80,7 +90,7 @@ export function SwitchNextApp() {
   const mainScrollWrapRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const fxRates = useFxRates();
+  const fxRates = useFxRates(initialFxRates);
 
   const { sidebarWrapRef, closingSidebar, showSidebarDom, toggleSidebar } =
     useSidebarAnimation(sidebarOpen, (nextOpen) => {
@@ -103,6 +113,7 @@ export function SwitchNextApp() {
     sortBy,
     page,
     refreshNonce,
+    initialData,
   });
 
   useEffect(() => {
@@ -306,6 +317,7 @@ export function SwitchNextApp() {
                 data={data}
                 loading={loading}
                 errorMsg={errorMsg}
+                hasInitialData={Boolean(initialData)}
                 mode={filters.mode}
                 sortBy={sortBy}
                 viewMode={viewMode}

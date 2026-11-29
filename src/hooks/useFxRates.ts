@@ -2,16 +2,23 @@
 
 import { useEffect, useState } from "react";
 import { DEFAULT_USD_FX_RATES } from "@/lib/currency";
+import type { FxRatesResponse } from "@/lib/fxService";
 
 /**
- * Fetches live USD foreign exchange rates from `/api/fx` with static fallback.
+ * Uses server-hydrated USD FX rates immediately when available, or fetches `/api/fx`.
  */
-export function useFxRates(): Record<string, number> {
+export function useFxRates(
+  initialFx?: FxRatesResponse | null
+): Record<string, number> {
   const [fxRates, setFxRates] = useState<Record<string, number>>(
-    DEFAULT_USD_FX_RATES
+    () => initialFx?.rates ?? DEFAULT_USD_FX_RATES
   );
 
   useEffect(() => {
+    if (initialFx && initialFx.source !== "fallback") {
+      return;
+    }
+
     let cancelled = false;
     fetch("/api/fx")
       .then((res) => (res.ok ? res.json() : null))
@@ -25,7 +32,7 @@ export function useFxRates(): Record<string, number> {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialFx]);
 
   return fxRates;
 }

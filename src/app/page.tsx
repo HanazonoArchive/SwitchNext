@@ -1,5 +1,13 @@
 import { SwitchNextApp } from "@/components/SwitchNextApp";
+import { getSsrInitialDiscovery } from "@/lib/ssrInitialData";
 
-export default function HomePage() {
-  return <SwitchNextApp />;
+export default async function HomePage() {
+  const { initialData, initialFxRates } = await getSsrInitialDiscovery();
+
+  return (
+    <SwitchNextApp
+      initialData={initialData}
+      initialFxRates={initialFxRates}
+    />
+  );
 }

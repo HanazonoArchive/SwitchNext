@@ -1,6 +1,7 @@
 import { config } from "dotenv";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { prewarmDefaultDiscoverCache } from "../../src/lib/prewarmCache";
 import { sanitizeEnglishTags } from "../../src/lib/tags";
 import {
   preloadExistingEnrichments,
@@ -165,6 +166,11 @@ async function main() {
     cursorUpdatedAt: igdbRes.maxUpdatedAt,
     fx,
   });
+
+  const warmedCount = await prewarmDefaultDiscoverCache({
+    skipAiShelves: skipDeepSeek,
+  });
+  console.log(`[Sync] Prewarmed ${warmedCount} default discover cache entries.`);
 }
 
 main().catch((err) => {

@@ -144,7 +144,7 @@ export async function curateWithDeepSeek(params: {
           { role: "user", content: payloadStr },
         ],
       },
-      { timeout: 10000 }
+      { timeout: 4500 }
     );
 
     const raw = completion.choices[0]?.message?.content;

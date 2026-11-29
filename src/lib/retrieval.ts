@@ -2,10 +2,9 @@ import type { QueryOverrides } from "./ai/queryPlanner";
 import {
   applyDeterministicFilters,
   deduplicateGames,
-  extractAvailableGenres,
   isStandaloneDlc,
 } from "./catalog/filters";
-import { loadCatalogFromDb } from "./catalog/loader";
+import { loadCatalogWithArtifacts } from "./catalog/loader";
 import { rankCandidatesWithMMR } from "./ranking/mmrRanker";
 import { isAdvisoryPrompt, scoreGameQuery } from "./searchMatch";
 import type {
@@ -30,7 +29,8 @@ export async function searchGamesCatalog(params: {
   hasMore: boolean;
   dataSourceMode: "postgres";
 }> {
-  const { catalog, dataSourceMode } = await loadCatalogFromDb();
+  const { catalog, baseTitleKeys, dataSourceMode } =
+    await loadCatalogWithArtifacts();
   const rawQ = (params.q ?? "").trim();
   const hideSlop = params.hideSlop ?? true;
   const limit = Math.max(1, Math.min(200, params.limit ?? 30));
@@ -42,7 +42,8 @@ export async function searchGamesCatalog(params: {
       if (isStandaloneDlc(g)) return false;
       if (hideSlop && g.craftLegitimacyScore < 35) return false;
       return true;
-    })
+    }),
+    baseTitleKeys
   );
 
   let filtered: GameRecord[];
@@ -101,8 +102,14 @@ export async function retrieveAndRankCandidates(params: {
   coldStart: boolean;
   dataSourceMode: "postgres";
 }> {
-  const { catalog, dataSourceMode } = await loadCatalogFromDb();
-  const availableGenres = extractAvailableGenres(catalog);
+  const {
+    catalog,
+    availableGenres,
+    idfMap,
+    baseTitleKeys,
+    getVector,
+    dataSourceMode,
+  } = await loadCatalogWithArtifacts();
   const effectiveFilters: DiscoverFilters = {
     ...params.filters,
     maxHours: params.overrides?.maxHours ?? params.filters.maxHours,
@@ -129,12 +136,19 @@ export async function retrieveAndRankCandidates(params: {
     catalog,
     params.library,
     effectiveFilters,
-    directSearchQuery
+    directSearchQuery,
+    baseTitleKeys
   );
 
   const resolvedFilter =
     advisory && directSearchQuery && eligible.length === 0
-      ? applyDeterministicFilters(catalog, params.library, effectiveFilters)
+      ? applyDeterministicFilters(
+          catalog,
+          params.library,
+          effectiveFilters,
+          undefined,
+          baseTitleKeys
+        )
       : { eligible, libraryGamesMap, queryScores };
 
   const activeQueryScores = resolvedFilter.queryScores;
@@ -149,6 +163,8 @@ export async function retrieveAndRankCandidates(params: {
     desiredTags: params.overrides?.desiredTags,
     avoidTags: params.overrides?.avoidTags,
     topK: params.topK ?? Math.max(48, effectiveEligible.length),
+    precomputedIdf: idfMap,
+    getPrecomputedVector: getVector,
   });
 
   const sortBy = params.sortBy ?? "recommended";

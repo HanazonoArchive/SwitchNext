@@ -26,11 +26,14 @@ function candidatePriority(g: GameRecord): number {
   return score;
 }
 
-export function deduplicateGames(records: GameRecord[]): GameRecord[] {
+export function deduplicateGames(
+  records: GameRecord[],
+  baseTitleKeys?: Map<number, string>
+): GameRecord[] {
   const dedupedMap = new Map<string, GameRecord>();
   const titleKeyToKey = new Map<string, string>();
   for (const g of records) {
-    const titleKey = normalizeBaseTitleKey(g.title);
+    const titleKey = baseTitleKeys?.get(g.id) ?? normalizeBaseTitleKey(g.title);
     const existingKey =
       (dedupedMap.has(g.canonicalGameId) ? g.canonicalGameId : null) ??
       (titleKey ? titleKeyToKey.get(titleKey) ?? null : null);
@@ -81,12 +84,16 @@ export function applyDeterministicFilters(
   catalog: GameRecord[],
   library: LibraryEntry[],
   filters: DiscoverFilters,
-  directSearchQuery?: string
+  directSearchQuery?: string,
+  baseTitleKeys?: Map<number, string>
 ): {
   eligible: GameRecord[];
   libraryGamesMap: Map<number, GameRecord>;
   queryScores: Map<number, number>;
 } {
+  const getTitleKey = (g: GameRecord) =>
+    baseTitleKeys?.get(g.id) ?? normalizeBaseTitleKey(g.title);
+
   const excludedCanonicals = new Set(library.map((e) => e.canonicalGameId));
   const excludedGameIds = new Set(library.map((e) => e.gameId));
   const excludedTitleKeys = new Set(
@@ -94,9 +101,7 @@ export function applyDeterministicFilters(
   );
   const byId = new Map(catalog.map((g) => [g.id, g]));
   const byCanonical = new Map(catalog.map((g) => [g.canonicalGameId, g]));
-  const byTitleKey = new Map(
-    catalog.map((g) => [normalizeBaseTitleKey(g.title), g])
-  );
+  const byTitleKey = new Map(catalog.map((g) => [getTitleKey(g), g]));
   const libraryGamesMap = new Map<number, GameRecord>();
   const queryScores = new Map<number, number>();
   const activeQuery = (directSearchQuery ?? "").trim();
@@ -116,7 +121,7 @@ export function applyDeterministicFilters(
     if (activeQuery && qScore <= 0) return false;
     if (activeQuery) queryScores.set(g.id, qScore);
 
-    const baseKey = normalizeBaseTitleKey(g.title);
+    const baseKey = getTitleKey(g);
     const inLibrary =
       excludedGameIds.has(g.id) ||
       excludedCanonicals.has(g.canonicalGameId) ||
@@ -290,5 +295,9 @@ export function applyDeterministicFilters(
     return true;
   });
 
-  return { eligible: deduplicateGames(filtered), libraryGamesMap, queryScores };
+  return {
+    eligible: deduplicateGames(filtered, baseTitleKeys),
+    libraryGamesMap,
+    queryScores,
+  };
 }
