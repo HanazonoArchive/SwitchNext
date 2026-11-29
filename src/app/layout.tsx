@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SwitchNext — Curated Nintendo Switch Game Finder",
+  title: "SwitchNext",
   description:
     "Editorial Nintendo Switch game discovery powered by verified storefront facts, quality scoring, and personalized library curation.",
 };
