@@ -1,36 +1,176 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+<div align="center">
+
+<img src="docs/images/switchnext-logo.jpg" alt="SwitchNext Logo" width="116" />
+
+# SwitchNext
+
+**Editorial Nintendo Switch & Switch 2 game discovery powered by verified storefront data, anti-slop scoring, and library-aware curation.**
+
+[![Next.js 16](https://img.shields.io/badge/Next.js-16.4-0e1014?style=flat-square&logo=next.js&logoColor=edeff2)](https://nextjs.org)
+[![React 19](https://img.shields.io/badge/React-19.3-0e1014?style=flat-square&logo=react&logoColor=61dafb)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-0e1014?style=flat-square&logo=typescript&logoColor=3178c6)](https://www.typescriptlang.org)
+[![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_CSS-4-0e1014?style=flat-square&logo=tailwindcss&logoColor=38bdf8)](https://tailwindcss.com)
+[![Neon Postgres](https://img.shields.io/badge/Neon-Postgres_%2B_Drizzle-0e1014?style=flat-square&logo=postgresql&logoColor=3fb978)](https://neon.tech)
+
+</div>
+
+---
+
+<p align="center">
+  <img src="docs/images/discovery-overview.png" alt="SwitchNext Discovery Workspace — Balanced Mode with Curated Shelves and Tile Grid" width="100%" />
+</p>
+
+## Why SwitchNext?
+
+Browsing thousands of eShop releases makes it hard to tell genuine hidden gems apart from shovelware, discount-spam bundles, and cloud-only ports. **SwitchNext** combines official regional Nintendo eShop catalogs (US, EU, JP), critic/player scores, playtime estimates, and empirical-Bayes publisher legitimacy scoring into a fast, zero-clutter discovery workspace.
+
+### Core Capabilities
+
+- **Anti-Slop & Empirical-Bayes Ranking** — Filters out discount-spam releases, clone titles, and low-craft shovelware while boosting genuine hidden gems via Bayesian quality scoring and MMR diversity re-ranking.
+- **Multi-Mode Discovery** — Switch seamlessly across **12 discovery modes** (`All`, `Balanced`, `Top Rated`, `New Releases`, `Hidden Gems`, `Best Value & Sales`, `Under 20h`, `Co-op & Party`, `Free Demos`, `Physical`, `Switch 2`, and `Imports & Niche`), **7 sort orders**, and **3 layouts** (`Tile`, `List`, `Detailed`).
+- **49 Dedicated-eShop Currencies with Live FX** — View prices in USD (`$`) by default or switch instantaneously across **49 official regional eShop countries** backed by live exchange rates (`/api/fx`) with 6-hour caching and bundled fallbacks.
+- **Inline Searchable Multi-Genre & Hardware Filters** — Filter across Switch 1 / Switch 2 compatibility, multi-select genres with inline search, release origin (modern originals, remasters, retro), production scale, English language support, physical/digital format, budget cap, max completion time, and minimum score.
+- **Deep Decision Dossier** — Click any game to inspect editorial verdicts, rating meters, regional pricing offers, performance/upgrade notes, full genre/mechanics tags, Japanese-to-English verdict translation (`/api/translate`), and live DLC lookup (`/api/dlc`).
+- **Library-Driven Personalization** — Tag games as **Loved**, **Own It**, or **Skip** in your local `My Library` drawer to tune taste vectors, suppress owned series or delisted duplicates, and export/import your collection as JSON.
+
+---
+
+## Interface Walkthrough
+
+### Detailed View & Searchable Multi-Genre Filter
+Switch to the 2-column **Detailed** layout for editorial summaries, tags, playtime, and English support badges at a glance, while expanding the non-overlay **Genres** multi-select checklist inline inside the sidebar.
+
+<p align="center">
+  <img src="docs/images/detailed-and-genres.png" alt="SwitchNext Detailed Layout and Inline Multi-Genre Selector" width="100%" />
+</p>
+
+### Game Decision Dossier
+Every card opens a focused **Decision Dossier** panel presenting publisher legitimacy, critic/player ratings, playstyle tags, synthesized verdicts, regional storefront comparison, and live eShop DLC listings.
+
+<p align="center">
+  <img src="docs/images/decision-dossier.png" alt="SwitchNext Decision Dossier Drawer" width="100%" />
+</p>
+
+### Personal Library & Taste Calibration
+Mark games you **Loved**, **Own**, or want to **Skip** using card quick-actions or the searchable `My Library` catalog drawer. Preferences persist locally and support one-click JSON export/import.
+
+<p align="center">
+  <img src="docs/images/my-library-drawer.png" alt="SwitchNext My Library Drawer" width="100%" />
+</p>
+
+---
+
+## Architecture & Folder Structure
+
+SwitchNext is structured by domain responsibility across UI presentation, React hooks, client stores, server retrieval/ranking, and multi-source sync pipelines:
+
+```text
+├── docs/images/                     # Logo and README documentation screenshots
+├── scripts/
+│   ├── spike/phase0-spike.ts        # Initial data validation script
+│   └── sync/
+│       ├── runSync.ts               # Sync CLI orchestrator
+│       ├── sources/                 # Official eShop (US/EU/JP), IGDB, RAWG, Wiki & FX fetchers
+│       ├── sourceMerger.ts          # Cross-region & metadata deduplication/merging
+│       ├── candidateScorer.ts       # Bayesian quality, hidden gem Z-scores & publisher legitimacy
+│       ├── deepseekAudit.ts         # Optional LLM editorial hook & safety enrichment
+│       ├── antiSlop.ts              # Shovelware & discount-spam heuristics
+│       └── dbUpsert.ts              # Transactional Neon Postgres upsert & enrichment reuse
+└── src/
+    ├── app/
+    │   ├── layout.tsx               # Root document shell ("SwitchNext")
+    │   ├── page.tsx                 # Discovery entry page
+    │   └── api/
+    │       ├── discover/            # Ranked catalog search, filtering & curated shelves
+    │       ├── dlc/                 # Regional eShop DLC resolver with persistent cache
+    │       ├── fx/                  # Live USD FX rates across 49 eShop currencies
+    │       ├── games/               # Direct Postgres catalog lookup endpoint
+    │       └── translate/           # On-demand Japanese-to-English summary/verdict translation
+    ├── components/
+    │   ├── SwitchNextApp.tsx        # Top-level workspace composition
+    │   ├── layout/                  # AppHeader, FilterSidebar
+    │   ├── discovery/               # ModeToolbar, SearchStatusBar, CatalogResultsView, PaginationBar
+    │   ├── cards/                   # GameCardTile, GameCardList, GameCardDetailed, LazyCoverImage
+    │   ├── controls/                # MultiGenreSelect, CurrencyCountrySelect, StyledSelect/Checkbox/NumberInput
+    │   ├── dossier/                 # DossierHero, DossierSummaryAndTags, DossierDetailsAndMeters, DossierOffersAndDlc
+    │   └── library/                 # LibraryCatalogList, LibraryExcludedList
+    ├── hooks/                       # useDiscoverCatalog, useFxRates, useSidebarAnimation
+    ├── db/                          # Neon serverless Drizzle client & PostgreSQL schema
+    └── lib/
+        ├── ai/                      # Query planner, deterministic fallback shelves & LLM shelf selector
+        ├── catalog/                 # Postgres catalog loader (60s cache) & deterministic filters
+        ├── eshop/                   # Multi-region DLC scraper & matcher
+        ├── ranking/                 # Text similarity, quality/legitimacy metrics & MMR ranker
+        ├── storage/                 # External localStorage stores (library, prefs, discover cache, constants)
+        ├── currency.ts              # 49 dedicated-eShop countries & price formatting
+        ├── searchMatch.ts           # Title, acronym (BOTW, TOTK), ID & semantic keyword matcher
+        └── tags.ts                  # English tag sanitization & normalization
+```
+
+---
+
+## API Endpoints
+
+| Endpoint | Method | Purpose |
+| :--- | :--- | :--- |
+| `/api/discover` | `POST` | Validates filters + user library (`zod`), runs deterministic filtering and MMR ranking, and returns paginated matches alongside curated shelves. |
+| `/api/games` | `GET` | Direct catalog query supporting `q`, `hideSlop`, `limit`, `offset`, and `sort` (`quality` \| `az`). |
+| `/api/dlc` | `GET` | Resolves Nintendo Switch DLCs/expansions via EU/JP storefronts with 7-day DB caching. |
+| `/api/fx` | `GET` | Fetches USD conversion rates for all 49 supported eShop currencies (`open.er-api.com` + 6h memory/DB cache + fallback). |
+| `/api/translate` | `POST` | Translates Japanese store text into English summaries (`1–2000` chars). |
+
+---
 
 ## Getting Started
 
-First, run the development server:
+### 1. Prerequisites
+
+- **Node.js 22+** and **npm**
+- A **Neon Postgres** database (`DATABASE_URL`)
+
+### 2. Installation & Environment
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Configure `.env` with your credentials:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Variable | Required | Description |
+| :--- | :---: | :--- |
+| `DATABASE_URL` | Yes | Neon Postgres connection string |
+| `IGDB_CLIENT_ID` / `IGDB_CLIENT_SECRET` | Optional | Twitch/IGDB developer credentials for critic/user metadata & artwork |
+| `DEEPSEEK_API_KEY` | Optional | Enables AI query planning, editorial hooks, and Japanese translation |
+| `SELECTOR_LLM_BASE_URL` / `SELECTOR_LLM_MODEL` / `SELECTOR_LLM_API_KEY` | Optional | Any OpenAI-compatible selector endpoint (DeepSeek, Groq, Ollama, etc.) |
+| `SELECTOR_LLM_DISABLED` | Optional | Set `true` to run 100% locally using deterministic math (`0` LLM tokens) |
+| `RAWG_API_KEY` | Optional | Secondary metadata enrichment key |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 3. Database Setup & Initial Catalog Sync
 
-## Learn More
+```bash
+# Push Drizzle schema to Neon Postgres
+npm run db:push
 
-To learn more about Next.js, take a look at the following resources:
+# Sync storefront catalogs (US, EU, JP), metadata, scores & offers
+npm run sync
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+> **Automated Daily Sync**: [`.github/workflows/sync-catalog.yml`](.github/workflows/sync-catalog.yml) runs daily at `04:15 UTC` via GitHub Actions and also supports manual triggers (`workflow_dispatch`) with configurable `limit` and `skip_deepseek` options.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### 4. Local Development & Verification
 
-## Deploy on Vercel
+```bash
+# Start development server at http://localhost:3000
+npm run dev
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+# Run ESLint
+npm run lint
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+# Run Vitest unit & route test suite
+npm test
+
+# Build & serve production bundle
+npm run build
+npm run start
+```

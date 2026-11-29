@@ -39,7 +39,7 @@ export function DiscoverySkeleton({ viewMode }: { viewMode: ViewMode }) {
 
   return (
     <div
-      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5"
+      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5"
       aria-busy="true"
       aria-label="Loading games"
     >

@@ -256,8 +256,8 @@ export function SwitchNextApp() {
         onChangeCountryCode={updateCountryCode}
       />
 
-      {/* Main Workspace (Independent Sidebar + Main Scrollers on Desktop) */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row max-w-[1600px] w-full mx-auto overflow-y-auto lg:overflow-hidden">
+      {/* Main Workspace (Full-width Sidebar + Main Scrollers on Desktop) */}
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row w-full overflow-y-auto lg:overflow-hidden">
         {showSidebarDom && (
           <FilterSidebar
             sidebarWrapRef={sidebarWrapRef}
