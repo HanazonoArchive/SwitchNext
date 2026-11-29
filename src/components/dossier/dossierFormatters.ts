@@ -1,0 +1,94 @@
+import type { GameRecord } from "@/lib/types";
+
+export const HAS_JAPANESE_REGEX = /[\u3040-\u30ff\u4e00-\u9faf]/;
+
+export function formatTag(tag: string): string {
+  return tag
+    .replace(/-/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function formatPerfLabel(tier: GameRecord["switchPerfTier"]): string {
+  switch (tier) {
+    case "solid_60":
+      return "Native 60 fps";
+    case "stable_30":
+      return "Locked 30 fps (Switch 1)";
+    case "compromised":
+      return "Variable frame rate on Switch 1";
+    case "cloud":
+      return "Cloud streaming only";
+    default:
+      return "Standard Switch release";
+  }
+}
+
+export function formatTierLabel(tier: GameRecord["productionTier"]): string {
+  switch (tier) {
+    case "aaa":
+      return "AAA";
+    case "aa":
+      return "AA";
+    case "indie_craft":
+      return "Indie";
+    case "retro_reissue":
+      return "Retro";
+    case "suspected_slop":
+      return "Unverified";
+    default:
+      return "Standard";
+  }
+}
+
+export function formatOriginLabel(origin: GameRecord["releaseOrigin"]): string {
+  switch (origin) {
+    case "modern_original":
+      return "Modern Original";
+    case "modern_port_or_remaster":
+      return "Port / Remaster";
+    case "retro_reissue":
+      return "Classic Reissue";
+    default:
+      return "Switch Release";
+  }
+}
+
+export function formatHiddenGemHint(score: number): string {
+  if (score >= 70) {
+    return "High review quality despite low mainstream buzz — true hidden gem";
+  }
+  if (score >= 45) {
+    return "Strong critical standing with moderate mainstream awareness";
+  }
+  return "Already widely known relative to its review scores";
+}
+
+export function formatSingleParagraph(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw.replace(/\s+/g, " ").trim();
+  if (!cleaned) return null;
+  if (cleaned.length <= 420) return cleaned;
+  const slice = cleaned.slice(0, 420);
+  const lastPeriod = Math.max(
+    slice.lastIndexOf(". "),
+    slice.lastIndexOf("! "),
+    slice.lastIndexOf("? ")
+  );
+  if (lastPeriod >= 180) {
+    return slice.slice(0, lastPeriod + 1).trim();
+  }
+  return `${slice.trim()}...`;
+}
+
+export function formatConsoleLabel(
+  consoleType: GameRecord["targetConsole"]
+): string {
+  switch (consoleType) {
+    case "switch2":
+      return "Switch 2 Exclusive";
+    case "both":
+      return "Switch 1 | Switch 2";
+    default:
+      return "Nintendo Switch";
+  }
+}

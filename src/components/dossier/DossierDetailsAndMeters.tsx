@@ -1,0 +1,141 @@
+"use client";
+
+import { getRatingStyle } from "@/lib/ratingStyle";
+import type { GameRecord, ScoreBreakdown } from "@/lib/types";
+import {
+  formatConsoleLabel,
+  formatHiddenGemHint,
+  formatTag,
+} from "./dossierFormatters";
+
+function MeterRow({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: number;
+  hint: string;
+}) {
+  const clamped = Math.max(0, Math.min(100, Math.round(value)));
+  const ratingStyle = getRatingStyle(clamped);
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-[12px]">
+        <span className="text-[#9ba3b0]">{label}</span>
+        <span className="font-mono tabular-nums">
+          <span className={`font-semibold ${ratingStyle.textClass}`}>
+            {clamped}
+          </span>
+          <span className="text-[#68707d]">/100</span>
+        </span>
+      </div>
+      <div className="h-1.5 w-full bg-[#0e1014] rounded-sm overflow-hidden border border-[#252a34]">
+        <div
+          data-meter-width={`${clamped}%`}
+          className={`dossier-meter-fill h-full ${ratingStyle.barClass}`}
+          style={{ width: `${clamped}%` }}
+        />
+      </div>
+      <p className="text-[11px] text-[#68707d]">{hint}</p>
+    </div>
+  );
+}
+
+export function DossierDetailsAndMeters({
+  game,
+  scores,
+}: {
+  game: GameRecord;
+  scores: ScoreBreakdown | null;
+}) {
+  return (
+    <>
+      <div className="space-y-2">
+        <div className="text-[11px] font-mono uppercase tracking-wider text-[#68707d]">
+          Game Details
+        </div>
+        <div className="border border-[#252a34] rounded overflow-hidden text-xs">
+          <table className="w-full text-left">
+            <tbody className="divide-y divide-[#252a34] bg-[#0e1014]">
+              <tr>
+                <th className="py-2 px-3 w-40 font-mono text-[11px] font-normal text-[#68707d]">
+                  English Supported
+                </th>
+                <td className="py-2 px-3 text-[#edeff2]">
+                  {game.supportsEnglish ? "Yes" : "No"}
+                </td>
+              </tr>
+              <tr>
+                <th className="py-2 px-3 w-40 font-mono text-[11px] font-normal text-[#68707d]">
+                  Main Playtime
+                </th>
+                <td className="py-2 px-3 font-mono tabular-nums text-[#edeff2]">
+                  {game.hltbMainH ? `${game.hltbMainH}h` : "Not recorded"}
+                </td>
+              </tr>
+              <tr>
+                <th className="py-2 px-3 w-40 font-mono text-[11px] font-normal text-[#68707d]">
+                  Completionist Time
+                </th>
+                <td className="py-2 px-3 font-mono tabular-nums text-[#9ba3b0]">
+                  {game.hltbCompH ? `${game.hltbCompH}h` : "Not recorded"}
+                </td>
+              </tr>
+              <tr>
+                <th className="py-2 px-3 w-40 font-mono text-[11px] font-normal text-[#68707d]">
+                  Compatibility
+                </th>
+                <td className="py-2 px-3 text-[#9ba3b0]">
+                  {formatConsoleLabel(game.targetConsole)}
+                </td>
+              </tr>
+              <tr>
+                <th className="py-2 px-3 w-40 font-mono text-[11px] font-normal text-[#68707d]">
+                  Play Modes
+                </th>
+                <td className="py-2 px-3 text-[#9ba3b0]">
+                  {game.gameModes.length > 0
+                    ? game.gameModes.join(" | ")
+                    : "Single player"}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {scores && (
+        <div className="space-y-3.5">
+          <div className="text-[11px] font-mono uppercase tracking-wider text-[#68707d]">
+            Score
+          </div>
+          <MeterRow
+            label="Taste Match"
+            value={scores.tasteMatch}
+            hint={
+              scores.matchedTags.length > 0
+                ? `Fits your preferences: ${scores.matchedTags.map(formatTag).join(", ")}`
+                : "How closely this game matches your genres and filters"
+            }
+          />
+          <MeterRow
+            label="Overall Rating"
+            value={game.effectiveQualityScore}
+            hint={`Critics ${game.criticScore ?? "—"}/100 (${game.criticCount} reviews) | Players ${game.userScore ?? "—"}/100 (${game.userCount})${game.postLaunchRedemption ? " | Improved with updates" : ""}`}
+          />
+          <MeterRow
+            label="Track Record"
+            value={game.craftLegitimacyScore}
+            hint={`Publisher reputation and sustained interest (${game.wikiPageviews30d.toLocaleString()} monthly Wikipedia readers)`}
+          />
+          <MeterRow
+            label="Hidden Gem"
+            value={scores.hiddenGem}
+            hint={formatHiddenGemHint(scores.hiddenGem)}
+          />
+        </div>
+      )}
+    </>
+  );
+}

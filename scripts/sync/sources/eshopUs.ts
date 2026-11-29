@@ -1,0 +1,88 @@
+import { getGamesAmerica, type GameUS } from "nintendo-switch-eshop";
+import { convertToUsd, type FxRates, type NormalizedEshopItem } from "./fx";
+
+export async function fetchUsEshopCatalog(
+  fx: FxRates,
+  limit = 2500
+): Promise<NormalizedEshopItem[]> {
+  try {
+    const allRaw: GameUS[] = await getGamesAmerica();
+    const isRealGame = (g: GameUS) => {
+      const lower = (g.title ?? "").toLowerCase();
+      return !(
+        lower.includes("upgrade pack") ||
+        lower.includes("expansion pass") ||
+        lower.includes("season pass") ||
+        /\bdlc\b/.test(lower)
+      );
+    };
+
+    const sorted = [...allRaw].filter(isRealGame).sort((a, b) => {
+      const aSw2 = (a.platform ?? "").toLowerCase().includes("switch 2") ? 1 : 0;
+      const bSw2 = (b.platform ?? "").toLowerCase().includes("switch 2") ? 1 : 0;
+      if (bSw2 !== aSw2) return bSw2 - aSw2;
+      const aYear = Number(a.releaseDateDisplay?.match(/\b(20\d{2})\b/)?.[1] ?? 0);
+      const bYear = Number(b.releaseDateDisplay?.match(/\b(20\d{2})\b/)?.[1] ?? 0);
+      if (bYear !== aYear) return bYear - aYear;
+      const aPrice = typeof a.msrp === "number" && a.msrp >= 4.99 ? 1 : 0;
+      const bPrice = typeof a.msrp === "number" && a.msrp >= 4.99 ? 1 : 0;
+      if (bPrice !== aPrice) return bPrice - aPrice;
+      return (b.description ? 1 : 0) - (a.description ? 1 : 0);
+    });
+
+    return sorted.slice(0, limit).map((g) => {
+      const reg = typeof g.msrp === "number" ? g.msrp : null;
+      const sale = typeof g.salePrice === "number" ? g.salePrice : null;
+      const effective = sale ?? reg;
+      const disc =
+        reg && sale !== null && reg > 0 && sale < reg
+          ? Math.round(((reg - sale) / reg) * 100)
+          : 0;
+      const yearMatch = g.releaseDateDisplay?.match(/\b(20\d{2})\b/);
+      const parsedYear = yearMatch ? Number(yearMatch[1]) : null;
+      const isPhysical = (g.howToShop ?? []).some((s) =>
+        s.toLowerCase().includes("retail")
+      );
+      const isDigital = (g.howToShop ?? []).some(
+        (s) =>
+          s.toLowerCase().includes("nintendo.com") ||
+          s.toLowerCase().includes("eshop")
+      );
+
+      return {
+        region: "US",
+        title: g.title,
+        masterTitle: g.title,
+        nsuid: g.nsuid ?? null,
+        productCode: null,
+        productCodeCore: null,
+        applicationId: null,
+        publisher: g.publishers?.[0] ?? null,
+        genres: g.genres ?? [],
+        supportedLanguages: ["en"],
+        supportsEnglish: true,
+        hasDemo: false,
+        hasPhysical: isPhysical,
+        digitalVersion: isDigital || !isPhysical,
+        isDelisted: (g.availability ?? []).includes("Discontinued"),
+        isDlc: false,
+        isSwitch2: (g.platform ?? "").toLowerCase().includes("switch 2"),
+        hasSwitch2Upgrade: g.title.toLowerCase().includes("switch 2 edition"),
+        ns2CompatibilityCode: null,
+        releaseYear: parsedYear && parsedYear <= 2027 ? parsedYear : null,
+        popularityRank: null,
+        currency: "USD",
+        regularPrice: reg,
+        salePrice: sale,
+        priceUsdEquiv: convertToUsd(effective, "USD", fx),
+        discountPct: disc,
+        eshopUrl: g.url ? `https://www.nintendo.com${g.url}` : null,
+        coverUrl: g.horizontalHeaderImage || g.boxart || null,
+        excerpt: g.description ?? null,
+      };
+    });
+  } catch (err) {
+    console.warn("[eShop US] Non-fatal fetch warning:", err);
+    return [];
+  }
+}

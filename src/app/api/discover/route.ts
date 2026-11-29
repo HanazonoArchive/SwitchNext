@@ -1,5 +1,4 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { z } from "zod";
 import { getDb, isDatabaseConfigured } from "@/db/client";
 import { games } from "@/db/schema";
 import {
@@ -24,88 +23,30 @@ import type {
   LibraryEntry,
   SortOrder,
 } from "@/lib/types";
+import { DiscoverRequestSchema } from "./schema";
 
-const DiscoverRequestSchema = z.object({
-  filters: z.object({
-    consoleTarget: z.enum(["switch1", "switch2"]).default("switch1"),
-    mode: z
-      .enum([
-        "all",
-        "balanced",
-        "top_rated",
-        "new_releases",
-        "hidden_gems",
-        "on_sale",
-        "short_picks",
-        "coop_party",
-        "free_demos",
-        "physical_editions",
-        "switch2_picks",
-        "import_exclusives",
-      ])
-      .default("balanced"),
-    prompt: z.string().max(500).optional().default(""),
-    hideSlop: z.boolean().default(true),
-    originFilter: z
-      .enum([
-        "modern_and_remasters",
-        "originals_only",
-        "remasters_only",
-        "retro_only",
-        "all",
-      ])
-      .default("modern_and_remasters"),
-    scaleFilter: z
-      .enum(["any", "aaa_only", "aa_only", "aaa_aa", "indie_gems"])
-      .default("any"),
-    regionFilter: z
-      .enum(["ALL", "US_EU", "US", "EU", "JP", "JP_EXCLUSIVE"])
-      .default("ALL"),
-    requireEnglish: z.boolean().default(false),
-    formatFilter: z
-      .enum(["any", "physical", "physical_only", "digital", "nso", "delisted"])
-      .default("any"),
-    requireDemo: z.boolean().default(false),
-    hideCloud: z.boolean().default(true),
-    excludeSameFranchise: z.boolean().default(false),
-    onSaleOnly: z.boolean().default(false),
-    maxPriceUsd: z.number().positive().nullable().default(null),
-    maxHours: z.number().positive().nullable().default(null),
-    minScore: z.number().min(0).max(100).nullable().default(null),
-    genre: z.string().nullable().default(null),
-    genres: z.array(z.string()).max(30).optional().default([]),
-    coopOnly: z.boolean().default(false),
-    starterVibes: z.array(z.string()).max(8).optional().default([]),
-    modelTier: z
-      .enum(["deepseek-flash", "deepseek-v4-pro"])
-      .default("deepseek-flash"),
-  }),
-  library: z
-    .array(
-      z.object({
-        gameId: z.number().int(),
-        canonicalGameId: z.string(),
-        title: z.string(),
-        status: z.enum(["loved", "owned", "disliked"]),
-      })
-    )
-    .max(500)
-    .default([]),
-  sortBy: z
-    .enum([
-      "recommended",
-      "top_rated",
-      "hidden_gems",
-      "lowest_price",
-      "biggest_discount",
-      "shortest",
-      "newest",
-    ])
-    .optional()
-    .default("recommended"),
-  page: z.number().int().min(1).max(200).optional().default(1),
-  pageSize: z.number().int().min(1).max(100).optional().default(48),
-});
+async function persistGeneratedHooks(shelves: DiscoverResponse["shelves"]) {
+  if (!isDatabaseConfigured()) return;
+  try {
+    const db = getDb();
+    const now = new Date();
+    for (const shelf of shelves) {
+      for (const pick of shelf.picks) {
+        if (!pick.game.oneLineHook && pick.fitSummary) {
+          await db
+            .update(games)
+            .set({
+              oneLineHook: pick.fitSummary.slice(0, 140),
+              enrichedAt: now,
+            })
+            .where(and(eq(games.id, pick.game.id), isNull(games.enrichedAt)));
+        }
+      }
+    }
+  } catch {
+    // Non-fatal DB writeback
+  }
+}
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -126,16 +67,9 @@ export async function POST(request: Request) {
   const filters: DiscoverFilters = parsed.data.filters;
   const library: LibraryEntry[] = parsed.data.library;
   const sortBy: SortOrder = parsed.data.sortBy;
-  const page = parsed.data.page;
-  const pageSize = parsed.data.pageSize;
+  const { page, pageSize } = parsed.data;
 
-  const cacheKey = computeDiscoverCacheKey(
-    filters,
-    library,
-    sortBy,
-    page,
-    pageSize
-  );
+  const cacheKey = computeDiscoverCacheKey(filters, library, sortBy, page, pageSize);
   const cached = await getCachedDiscover(cacheKey);
   if (cached) {
     return Response.json({
@@ -150,13 +84,8 @@ export async function POST(request: Request) {
   const rate = checkIpRateLimit(ip);
   if (!rate.allowed) {
     return Response.json(
-      {
-        error: `Rate limit exceeded. Try again in ${rate.retryAfterSec}s.`,
-      },
-      {
-        status: 429,
-        headers: { "Retry-After": String(rate.retryAfterSec) },
-      }
+      { error: `Rate limit exceeded. Try again in ${rate.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } }
     );
   }
 
@@ -223,11 +152,7 @@ export async function POST(request: Request) {
           )
         )
       );
-      await setCachedJson(
-        shelfCacheKey,
-        { shelfIds, shelfCanonicals },
-        24
-      );
+      await setCachedJson(shelfCacheKey, { shelfIds, shelfCanonicals }, 24);
     } else {
       const cachedShelfIds = await getCachedJson<{
         shelfIds: number[];
@@ -288,27 +213,8 @@ export async function POST(request: Request) {
     },
   };
 
-  // Persist AI-generated fit summaries onto DB rows that lack an enriched hook yet
-  if (curated.usedDeepSeek && isDatabaseConfigured()) {
-    try {
-      const db = getDb();
-      const now = new Date();
-      for (const shelf of curated.shelves) {
-        for (const pick of shelf.picks) {
-          if (!pick.game.oneLineHook && pick.fitSummary) {
-            await db
-              .update(games)
-              .set({
-                oneLineHook: pick.fitSummary.slice(0, 140),
-                enrichedAt: now,
-              })
-              .where(and(eq(games.id, pick.game.id), isNull(games.enrichedAt)));
-          }
-        }
-      }
-    } catch {
-      // Non-fatal DB writeback
-    }
+  if (curated.usedDeepSeek) {
+    await persistGeneratedHooks(curated.shelves);
   }
 
   await setCachedDiscover(cacheKey, response, 24);

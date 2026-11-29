@@ -1,0 +1,228 @@
+import {
+  convertToUsd,
+  extractProductCodeCore,
+  type FxRates,
+  type NormalizedEshopItem,
+} from "./fx";
+
+export interface JpSearchItem {
+  id: string;
+  nsuid?: string;
+  title: string;
+  titlek?: string;
+  text?: string;
+  url?: string | null;
+  icode?: string;
+  hard?: string;
+  sform?: string;
+  sctg?: string;
+  maker?: string;
+  price?: number | null;
+  current_price?: number | null;
+  sale_flg?: string;
+  drate?: string[];
+  sdate?: string;
+  ssitu?: string;
+  lang?: string[] | string | null;
+  nso?: string | null;
+  upgrade?: number;
+  score?: number;
+  iurl?: string;
+}
+
+const STORE_JP_LANG_MAP: Record<string, string> = {
+  日本語: "ja",
+  英語: "en",
+  フランス語: "fr",
+  ドイツ語: "de",
+  イタリア語: "it",
+  スペイン語: "es",
+  ポルトガル語: "pt",
+  オランダ語: "nl",
+  ロシア語: "ru",
+  韓国語: "ko",
+  "中国語 (簡体字)": "zh_cn",
+  "中国語 (繁体字)": "zh_tw",
+  ポーランド語: "pl",
+};
+
+export function isEnglishLangTag(tag: string): boolean {
+  const norm = tag.trim().toLowerCase();
+  return /^(en|en[_-](us|gb|au|ca|uk)|english|eng|英語)$/.test(norm);
+}
+
+export function isJpDlcOrAddonBundleTitle(title: string): boolean {
+  const lower = title.toLowerCase();
+  return (
+    lower.includes("season pass") ||
+    lower.includes("expansion pass") ||
+    lower.includes("upgrade pack") ||
+    lower.includes("complete dlc") ||
+    /\bdlc\b/.test(lower) ||
+    title.includes("シーズンパス") ||
+    title.includes("エキスパンション・パス") ||
+    title.includes("追加パック") ||
+    /追加.*パック/.test(title) ||
+    title.includes("アップグレード") ||
+    title.includes("ソングコレクション")
+  );
+}
+
+function parseStoreJpLanguagesHtml(html: string): string[] {
+  const m = html.match(/対応言語<\/th>\s*<td[^>]*>([\s\S]*?)<\/td>/);
+  if (!m) return [];
+  const mainText = m[1]
+    .replace(/Nintendo Switch 2[\s\S]*$/i, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const out: string[] = [];
+  for (const part of mainText.split(/[,、]/)) {
+    const clean = part.trim();
+    if (!clean) continue;
+    const mapped = STORE_JP_LANG_MAP[clean];
+    if (mapped) {
+      if (!out.includes(mapped)) out.push(mapped);
+    } else if (isEnglishLangTag(clean) || clean.includes("英語")) {
+      if (!out.includes("en")) out.push("en");
+    } else if (clean.includes("日本語")) {
+      if (!out.includes("ja")) out.push("ja");
+    }
+  }
+  return out;
+}
+
+function convertJpRow(r: JpSearchItem, fx: FxRates): NormalizedEshopItem {
+  const reg = typeof r.price === "number" ? r.price : null;
+  const curr = typeof r.current_price === "number" ? r.current_price : null;
+  const onSale =
+    r.sale_flg === "1" && curr !== null && reg !== null && curr < reg;
+  const disc = r.drate?.[0] ? Math.round(Number(r.drate[0]) || 0) : 0;
+  const langsRaw = Array.isArray(r.lang)
+    ? r.lang
+    : typeof r.lang === "string"
+      ? r.lang.split(",")
+      : [];
+  const langs = langsRaw.map((l) => l.trim().toLowerCase()).filter(Boolean);
+  const yearMatch = r.sdate?.match(/^(\d{4})/);
+  const parsedYear = yearMatch ? Number(yearMatch[1]) : null;
+  const releaseYear =
+    parsedYear && parsedYear >= 1980 && parsedYear <= 2027 ? parsedYear : null;
+
+  return {
+    region: "JP",
+    title: r.title,
+    masterTitle: r.title,
+    nsuid: r.nsuid ?? r.id ?? null,
+    productCode: r.icode ?? null,
+    productCodeCore: extractProductCodeCore(r.icode),
+    applicationId: null,
+    publisher: r.maker ?? null,
+    genres: [],
+    supportedLanguages: langs,
+    supportsEnglish: langs.some((l) => isEnglishLangTag(l)),
+    hasDemo: false,
+    hasPhysical: r.sform === "PKG" || r.sform === "DL_PKG",
+    digitalVersion: true,
+    isDelisted: r.ssitu === "not_for_sale",
+    isDlc: false,
+    isSwitch2: false,
+    hasSwitch2Upgrade: (r.upgrade ?? 0) > 0,
+    ns2CompatibilityCode: null,
+    releaseYear,
+    popularityRank: null,
+    currency: "JPY",
+    regularPrice: reg,
+    salePrice: onSale ? curr : null,
+    priceUsdEquiv: convertToUsd(onSale ? curr : reg, "JPY", fx),
+    discountPct: disc,
+    eshopUrl: r.nsuid
+      ? `https://store-jp.nintendo.com/item/software/D${r.nsuid}`
+      : null,
+    coverUrl: r.iurl
+      ? `https://img-eshop.cdn.nintendo.net/i/${r.iurl}.jpg`
+      : null,
+    excerpt: r.text ?? null,
+  };
+}
+
+export async function fetchJpEshopCatalog(
+  fx: FxRates,
+  limit = 1000
+): Promise<NormalizedEshopItem[]> {
+  const seenKeys = new Set<string>();
+  const items: NormalizedEshopItem[] = [];
+  const pageSize = 100;
+
+  try {
+    const fetchSort = async (sortParam: string, maxItems: number) => {
+      const maxPages = Math.ceil(maxItems / pageSize);
+      for (let page = 1; page <= maxPages; page++) {
+        const url = `https://search.nintendo.jp/nintendo_soft/search.json?opt_hard%5B%5D=1_HAC&limit=${pageSize}&page=${page}&sort=${encodeURIComponent(
+          sortParam
+        )}`;
+        const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
+        if (!res.ok) break;
+        const json = (await res.json()) as {
+          result?: { items?: JpSearchItem[] };
+        };
+        const rows = json.result?.items ?? [];
+        if (rows.length === 0) break;
+
+        for (const r of rows) {
+          if (
+            r.sctg === "aoc" ||
+            r.sform === "DLC" ||
+            r.sform === "DL_DLC" ||
+            isJpDlcOrAddonBundleTitle(r.title)
+          ) {
+            continue;
+          }
+          const key = r.nsuid || r.id || r.title;
+          if (seenKeys.has(key)) continue;
+          seenKeys.add(key);
+          items.push(convertJpRow(r, fx));
+        }
+        if (rows.length < pageSize) break;
+      }
+    };
+
+    const scoreCap = Math.min(limit, 600);
+    const recentCap = Math.min(Math.max(300, Math.floor(limit * 0.4)), 500);
+    await Promise.all([
+      fetchSort("score desc", scoreCap),
+      fetchSort("sdate desc", recentCap),
+    ]);
+
+    const missingLangItems = items.filter(
+      (item) => item.supportedLanguages.length === 0 && item.eshopUrl
+    );
+    for (let i = 0; i < missingLangItems.length; i += 10) {
+      const batch = missingLangItems.slice(i, i + 10);
+      await Promise.all(
+        batch.map(async (item) => {
+          if (!item.eshopUrl) return;
+          try {
+            const res = await fetch(item.eshopUrl, {
+              headers: { "User-Agent": "Mozilla/5.0" },
+              signal: AbortSignal.timeout(6000),
+            });
+            if (!res.ok) return;
+            const html = await res.text();
+            const parsedLangs = parseStoreJpLanguagesHtml(html);
+            if (parsedLangs.length > 0) {
+              item.supportedLanguages = parsedLangs;
+              item.supportsEnglish = parsedLangs.some((l) => isEnglishLangTag(l));
+            }
+          } catch {
+            // Non-fatal fallback timeout
+          }
+        })
+      );
+    }
+  } catch (err) {
+    console.warn("[eShop JP] Non-fatal fetch warning:", err);
+  }
+
+  return items;
+}
