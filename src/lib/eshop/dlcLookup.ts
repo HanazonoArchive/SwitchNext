@@ -42,6 +42,33 @@ export function normalizeGameTitle(raw: string): string {
     .trim();
 }
 
+/** Leading words a DLC listing may put before the base game's title. */
+const DLC_TITLE_PREFIXES = new Set([
+  "dlc",
+  "aoc",
+  "追加コンテンツ",
+  "ダウンロードコンテンツ",
+  "有料追加コンテンツ",
+  "追加dlc",
+]);
+
+/**
+ * True when a normalized DLC listing title belongs to the base game `normQuery`.
+ * The base title must start the listing, optionally after a DLC marker such as
+ * "【DLC】". A base title that only appears later in the listing (for example
+ * "Rift of the NecroDancer: Celeste - ..." when looking up "Celeste") belongs to
+ * another game's DLC and is rejected.
+ */
+export function matchesDlcBaseTitle(normTitle: string, normQuery: string): boolean {
+  if (!normQuery) return true;
+  const escapedQuery = normQuery.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = new RegExp(`(?:^|\\s)${escapedQuery}(?:\\s|$)`).exec(normTitle);
+  if (!match) return normTitle.startsWith(normQuery);
+  const prefix = normTitle.slice(0, match.index).trim();
+  if (!prefix) return true;
+  return prefix.split(/\s+/).every((word) => DLC_TITLE_PREFIXES.has(word));
+}
+
 function stripTitleNoise(title: string): string {
   return title
     .replace(/[™®©]/g, "")
@@ -202,13 +229,7 @@ export async function fetchJpDlcs(title: string): Promise<DlcItem[]> {
     if (!isDlc || !item.title) continue;
 
     const normTitle = normalizeGameTitle(item.title);
-    if (normQuery) {
-      const escapedQuery = normQuery.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const matchesWhole =
-        normTitle.startsWith(normQuery) ||
-        new RegExp(`(?:^|\\s)${escapedQuery}(?:\\s|$)`).test(normTitle);
-      if (!matchesWhole) continue;
-    }
+    if (normQuery && !matchesDlcBaseTitle(normTitle, normQuery)) continue;
     if (seen.has(normTitle)) continue;
     seen.add(normTitle);
 
