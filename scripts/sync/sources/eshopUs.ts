@@ -2,6 +2,30 @@ import { getGamesAmerica, type GameUS } from "nintendo-switch-eshop";
 import { getReleaseYearCeiling } from "../dateBounds";
 import { convertToUsd, type FxRates, type NormalizedEshopItem } from "./fx";
 
+/**
+ * Prioritizes Switch 2 listings, newer release years, full-price >= $4.99
+ * releases, entries with descriptions, and deterministic alphabetical titles.
+ */
+export function compareUsCatalogGames(
+  a: Pick<GameUS, "platform" | "releaseDateDisplay" | "msrp" | "description" | "title">,
+  b: Pick<GameUS, "platform" | "releaseDateDisplay" | "msrp" | "description" | "title">
+): number {
+  const aSw2 = (a.platform ?? "").toLowerCase().includes("switch 2") ? 1 : 0;
+  const bSw2 = (b.platform ?? "").toLowerCase().includes("switch 2") ? 1 : 0;
+  if (bSw2 !== aSw2) return bSw2 - aSw2;
+  const aYear = Number(a.releaseDateDisplay?.match(/\b(20\d{2})\b/)?.[1] ?? 0);
+  const bYear = Number(b.releaseDateDisplay?.match(/\b(20\d{2})\b/)?.[1] ?? 0);
+  if (bYear !== aYear) return bYear - aYear;
+  const aPrice = typeof a.msrp === "number" && a.msrp >= 4.99 ? 1 : 0;
+  const bPrice = typeof b.msrp === "number" && b.msrp >= 4.99 ? 1 : 0;
+  if (bPrice !== aPrice) return bPrice - aPrice;
+  const descDiff = (b.description ? 1 : 0) - (a.description ? 1 : 0);
+  if (descDiff !== 0) return descDiff;
+  return (a.title ?? "").localeCompare(b.title ?? "", "en", {
+    sensitivity: "base",
+  });
+}
+
 export async function fetchUsEshopCatalog(
   fx: FxRates,
   limit = 2500
@@ -18,18 +42,7 @@ export async function fetchUsEshopCatalog(
       );
     };
 
-    const sorted = [...allRaw].filter(isRealGame).sort((a, b) => {
-      const aSw2 = (a.platform ?? "").toLowerCase().includes("switch 2") ? 1 : 0;
-      const bSw2 = (b.platform ?? "").toLowerCase().includes("switch 2") ? 1 : 0;
-      if (bSw2 !== aSw2) return bSw2 - aSw2;
-      const aYear = Number(a.releaseDateDisplay?.match(/\b(20\d{2})\b/)?.[1] ?? 0);
-      const bYear = Number(b.releaseDateDisplay?.match(/\b(20\d{2})\b/)?.[1] ?? 0);
-      if (bYear !== aYear) return bYear - aYear;
-      const aPrice = typeof a.msrp === "number" && a.msrp >= 4.99 ? 1 : 0;
-      const bPrice = typeof a.msrp === "number" && a.msrp >= 4.99 ? 1 : 0;
-      if (bPrice !== aPrice) return bPrice - aPrice;
-      return (b.description ? 1 : 0) - (a.description ? 1 : 0);
-    });
+    const sorted = [...allRaw].filter(isRealGame).sort(compareUsCatalogGames);
 
     const releaseYearCeiling = getReleaseYearCeiling();
     return sorted.slice(0, limit).map((g) => {

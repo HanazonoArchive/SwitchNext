@@ -6,6 +6,7 @@ import { mergeRawSources, scoreMergedCandidates } from "../enrichAndScore";
 import { convertToUsd, extractProductCodeCore } from "../sources/eshop";
 import { buildEuRecentSolrFq } from "../sources/eshopEu";
 import { mapJpGenresToEnglish } from "../sources/eshopJp";
+import { compareUsCatalogGames } from "../sources/eshopUs";
 import { parseWikipediaTemplates } from "../sources/wiki";
 
 describe("Ingestion, Deduplication & Anti-Slop Sync Tests", () => {
@@ -441,5 +442,34 @@ describe("Ingestion, Deduplication & Anti-Slop Sync Tests", () => {
         ["ドット絵", "落下に注意"]
       )
     ).toEqual(["Puzzle", "Role-Playing", "Pixel Graphics"]);
+  });
+
+  it("prioritizes >= $4.99 games and applies a deterministic alphabetical title tie-break in US sort", () => {
+    const cheap = {
+      platform: "Nintendo Switch",
+      releaseDateDisplay: "2026-03-01T00:00:00.000Z",
+      msrp: 1.99,
+      description: "Budget title",
+      title: "Alpha Budget",
+    };
+    const priced = {
+      platform: "Nintendo Switch",
+      releaseDateDisplay: "2026-03-01T00:00:00.000Z",
+      msrp: 19.99,
+      description: "Full indie",
+      title: "Zeta Full Game",
+    };
+    const sameTierA = {
+      platform: "Nintendo Switch",
+      releaseDateDisplay: "2026-03-01T00:00:00.000Z",
+      msrp: 19.99,
+      description: "Alpha game",
+      title: "Alpha Full Game",
+    };
+    expect([cheap, priced, sameTierA].sort(compareUsCatalogGames).map((g) => g.title)).toEqual([
+      "Alpha Full Game",
+      "Zeta Full Game",
+      "Alpha Budget",
+    ]);
   });
 });
