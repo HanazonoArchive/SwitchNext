@@ -94,6 +94,9 @@ export function formatTrackRecordHint(
   if (game.wikiPageviews30d === 0 && noPublisherSignal) {
     return "Limited data: score is mostly neutral by default";
   }
+  if (game.wikiPageviews30d <= 0) {
+    return "Based on publisher reputation";
+  }
   return `Publisher reputation and sustained interest (${game.wikiPageviews30d.toLocaleString()} monthly Wikipedia readers)`;
 }
 

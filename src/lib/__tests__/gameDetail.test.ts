@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatTrackRecordHint } from "@/components/dossier/dossierFormatters";
 import { matchesDlcBaseTitle, normalizeGameTitle } from "@/lib/eshop/dlcLookup";
 
 describe("matchesDlcBaseTitle", () => {
@@ -37,5 +38,18 @@ describe("matchesDlcBaseTitle", () => {
     expect(
       matchesDlcBaseTitle(normalizeGameTitle("Celestial Garden Pack"), celeste)
     ).toBe(false);
+  });
+});
+
+describe("formatTrackRecordHint", () => {
+  it("does not mention zero Wikipedia readers when a publisher signal exists", () => {
+    const hint = formatTrackRecordHint({
+      wikiPageviews30d: 0,
+      publisherLegitimacyEb: 0.9,
+      criticCount: 18,
+      userCount: 1716,
+    });
+    expect(hint).toBe("Based on publisher reputation");
+    expect(hint).not.toContain("0 monthly");
   });
 });
