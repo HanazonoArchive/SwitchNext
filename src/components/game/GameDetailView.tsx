@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { GameCard } from "@/components/GameCard";
 import { OverlayScrollArea } from "@/components/OverlayScroll";
 import {
-  DossierDetailsTable,
+  DossierKeyFacts,
   DossierScoreMeters,
 } from "@/components/dossier/DossierDetailsAndMeters";
 import { DossierHero } from "@/components/dossier/DossierHero";
@@ -116,42 +116,33 @@ export function GameDetailView({
       />
 
       <OverlayScrollArea className="flex-1" scrollClassName="p-4 lg:p-6">
-        <main className="max-w-6xl mx-auto space-y-8">
-          <div className="space-y-4">
+        <main className="max-w-6xl mx-auto space-y-12 pb-8">
+          <div className="space-y-5">
             <button
               type="button"
               onClick={handleBack}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#252a34] bg-[#15181e] hover:border-[#3c4454] text-xs text-[#9ba3b0] hover:text-[#edeff2] transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs text-[#9ba3b0] hover:text-[#edeff2] transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back
             </button>
 
-            <div className="flex items-center gap-3.5 min-w-0">
-              <span
-                title={meta.ratingTooltip}
-                className={`shrink-0 inline-flex items-center justify-center min-w-11 h-11 px-2.5 rounded border font-mono tabular-nums text-base font-bold leading-none ${meta.ratingStyle.badgeClass}`}
-              >
-                {meta.ratingDisplay}
-              </span>
-              <div className="min-w-0">
-                <span className="block text-[11px] font-mono uppercase tracking-wider text-[#68707d]">
-                  Game Title
-                </span>
-                <h1 className="text-xl sm:text-2xl font-semibold text-[#edeff2] leading-tight">
-                  {game.title}
-                </h1>
-              </div>
-            </div>
+            <DossierHero
+              game={gameWithResolvedOffers}
+              ratingDisplay={meta.ratingDisplay}
+              ratingTooltip={meta.ratingTooltip}
+              ratingStyle={meta.ratingStyle}
+              countryCode={prefs.countryCode}
+              fxRates={fxRates}
+              isLoadingLivePrices={isLoadingLivePrices}
+              libraryStatus={libraryStatusMap.get(game.id)}
+              onLibraryAction={setLibraryStatus}
+            />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
-            <div className="lg:col-span-7 space-y-7">
-              <DossierHero
-                game={game}
-                libraryStatus={libraryStatusMap.get(game.id)}
-                onLibraryAction={setLibraryStatus}
-              />
+          <DossierKeyFacts game={game} />
 
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-start">
+            <div className="lg:col-span-7 space-y-12">
               <DossierSummaryAndTags
                 game={game}
                 descriptionParagraph={meta.descriptionParagraph}
@@ -175,10 +166,14 @@ export function GameDetailView({
                 distinctCaveat={meta.distinctCaveat}
               />
 
-              <DossierDetailsTable game={game} />
+              <DossierScoreMeters
+                game={game}
+                scores={scores}
+                showTasteMatch={library.length > 0}
+              />
             </div>
 
-            <div className="lg:col-span-5 space-y-7">
+            <div className="lg:col-span-5">
               <DossierOffersAndDlc
                 game={gameWithResolvedOffers}
                 dlcs={dlcs}
@@ -187,17 +182,11 @@ export function GameDetailView({
                 countryCode={prefs.countryCode}
                 fxRates={fxRates}
               />
-
-              <DossierScoreMeters
-                game={game}
-                scores={scores}
-                showTasteMatch={library.length > 0}
-              />
             </div>
           </div>
 
           {relatedGames.length > 0 && (
-            <section className="space-y-4 pt-4">
+            <section className="space-y-4">
               <div>
                 <h2 className="text-[15px] font-semibold tracking-tight text-[#edeff2]">
                   Similar Switch Games
