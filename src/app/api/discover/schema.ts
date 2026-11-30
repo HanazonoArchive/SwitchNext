@@ -115,8 +115,6 @@ export const DiscoverRequestSchema = z
     sortBy: z
       .enum([
         "recommended",
-        "highest_match",
-        "lowest_match",
         "top_rated",
         "hidden_gems",
         "lowest_price",

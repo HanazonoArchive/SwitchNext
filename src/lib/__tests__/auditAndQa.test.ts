@@ -336,11 +336,25 @@ describe("White-Box, Black-Box & Non-Functional QA Suite", () => {
       expect(
         DiscoverRequestSchema.safeParse({
           filters: { consoleTarget: "switch2" },
-          sortBy: "highest_match",
+          sortBy: "top_rated",
           page: 1000,
           pageSize: 48,
         }).success
       ).toBe(true);
+
+      expect(
+        DiscoverRequestSchema.safeParse({
+          filters: { consoleTarget: "switch1" },
+          sortBy: "highest_match",
+        }).success
+      ).toBe(false);
+
+      expect(
+        DiscoverRequestSchema.safeParse({
+          filters: { consoleTarget: "switch1" },
+          sortBy: "lowest_match",
+        }).success
+      ).toBe(false);
     });
   });
 

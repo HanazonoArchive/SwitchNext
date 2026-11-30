@@ -458,16 +458,6 @@ export function buildDiscoverSqlOrderBy(
   sortBy: SortOrder,
   tasteBoostSql: SQL | null = null
 ): SQL[] {
-  if (sortBy === "highest_match") {
-    return tasteBoostSql
-      ? [sql`${tasteBoostSql} DESC`, desc(games.effectiveQualityScore), asc(games.id)]
-      : [desc(games.effectiveQualityScore), asc(games.id)];
-  }
-  if (sortBy === "lowest_match") {
-    return tasteBoostSql
-      ? [sql`${tasteBoostSql} ASC`, asc(games.effectiveQualityScore), asc(games.id)]
-      : [asc(games.effectiveQualityScore), asc(games.id)];
-  }
   if (sortBy === "top_rated") {
     return [desc(games.effectiveQualityScore), asc(games.id)];
   }

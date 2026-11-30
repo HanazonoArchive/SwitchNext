@@ -139,8 +139,6 @@ export interface GameRecord {
 export type ViewMode = "tile" | "list" | "detailed";
 export type SortOrder =
   | "recommended"
-  | "highest_match"
-  | "lowest_match"
   | "top_rated"
   | "hidden_gems"
   | "lowest_price"

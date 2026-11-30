@@ -39,8 +39,6 @@ const VALID_FORMATS = new Set([
 ]);
 const VALID_SORTS = new Set([
   "recommended",
-  "highest_match",
-  "lowest_match",
   "top_rated",
   "hidden_gems",
   "lowest_price",

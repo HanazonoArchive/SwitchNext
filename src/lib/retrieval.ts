@@ -160,16 +160,6 @@ function sortRankedGames(
       getEffectivePriceUsd(r.game) ?? 9999;
     ordered.sort((a, b) => {
       switch (sortBy) {
-        case "highest_match":
-          return (
-            b.scores.tasteMatch - a.scores.tasteMatch ||
-            b.game.effectiveQualityScore - a.game.effectiveQualityScore
-          );
-        case "lowest_match":
-          return (
-            a.scores.tasteMatch - b.scores.tasteMatch ||
-            a.game.effectiveQualityScore - b.game.effectiveQualityScore
-          );
         case "top_rated":
           return b.game.effectiveQualityScore - a.game.effectiveQualityScore;
         case "hidden_gems":

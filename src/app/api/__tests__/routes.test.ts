@@ -928,9 +928,9 @@ describe("API Route Integration Tests", () => {
     ).toBe(true);
   });
 
-  it("sorts catalog results cleanly by highest_match and lowest_match when personalized", async () => {
+  it("sorts catalog results by top_rated/lowest_price and rejects removed match sorts", async () => {
     const botw = fixtureCatalog.find((g) => g.title.includes("Breath of the Wild"))!;
-    const makeSortReq = (sortBy: "highest_match" | "lowest_match", ip: string) =>
+    const makeSortReq = (sortBy: string, ip: string) =>
       discoverPost(
         new Request("http://localhost:3000/api/discover", {
           method: "POST",
@@ -952,24 +952,20 @@ describe("API Route Integration Tests", () => {
         })
       );
 
-    const [highRes, lowRes] = await Promise.all([
-      makeSortReq("highest_match", "10.0.0.35"),
-      makeSortReq("lowest_match", "10.0.0.36"),
+    const [topRes, priceRes, rejHighRes, rejLowRes] = await Promise.all([
+      makeSortReq("top_rated", "10.0.0.35"),
+      makeSortReq("lowest_price", "10.0.0.36"),
+      makeSortReq("highest_match", "10.0.0.39"),
+      makeSortReq("lowest_match", "10.0.0.40"),
     ]);
-    expect(highRes.status).toBe(200);
-    expect(lowRes.status).toBe(200);
+    expect(topRes.status).toBe(200);
+    expect(priceRes.status).toBe(200);
+    expect(rejHighRes.status).toBe(400);
+    expect(rejLowRes.status).toBe(400);
 
-    const highData = (await highRes.json()) as DiscoverResponse;
-    const lowData = (await lowRes.json()) as DiscoverResponse;
-
-    expect(highData.browseResults[0]?.scores.tasteMatch).toBeGreaterThanOrEqual(
-      highData.browseResults[highData.browseResults.length - 1]?.scores.tasteMatch ?? 0
-    );
-    expect(lowData.browseResults[0]?.scores.tasteMatch).toBeLessThanOrEqual(
-      lowData.browseResults[lowData.browseResults.length - 1]?.scores.tasteMatch ?? 100
-    );
-    expect(highData.browseResults[0]?.scores.tasteMatch).toBeGreaterThan(
-      lowData.browseResults[0]?.scores.tasteMatch ?? 0
+    const topData = (await topRes.json()) as DiscoverResponse;
+    expect(topData.browseResults[0]?.game.effectiveQualityScore).toBeGreaterThanOrEqual(
+      topData.browseResults[topData.browseResults.length - 1]?.game.effectiveQualityScore ?? 0
     );
 
     // Owned-only My Library entries (with 0 Loved and empty search prompt) also personalize recommendations
