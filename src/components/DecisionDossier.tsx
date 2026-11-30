@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { animate, createScope } from "animejs";
 import { X } from "lucide-react";
 import { DEFAULT_COUNTRY_CODE, DEFAULT_USD_FX_RATES } from "@/lib/currency";
+import { formatJpListingCaveat } from "@/lib/jpImport";
 import { getRatingStyle } from "@/lib/ratingStyle";
 import { sanitizeEnglishTags } from "@/lib/tags";
 import type {
@@ -301,6 +302,7 @@ export function DecisionDossier({
   const ratingDisplay = Math.round(game.effectiveQualityScore);
   const ratingStyle = getRatingStyle(ratingDisplay);
   const rawCaveat = curatedNote?.caveat?.trim() || game.postLaunchNote || null;
+  const jpCaveat = formatJpListingCaveat(game);
   const distinctCaveat =
     rawCaveat &&
     rawCaveat.toLowerCase() !== perfText.toLowerCase() &&
@@ -310,12 +312,7 @@ export function DecisionDossier({
       ? rawCaveat
       : game.isCloudVersion
         ? "Requires constant high-speed internet"
-        : !game.regionsAvailable.includes("US") &&
-            game.regionsAvailable.includes("JP")
-          ? game.supportsEnglish
-            ? "JP eShop exclusive | English supported"
-            : "JP eShop exclusive | Japanese only"
-          : game.postLaunchNote || null;
+        : jpCaveat ?? (game.postLaunchNote || null);
 
   return (
     <div ref={rootRef} className="fixed inset-0 z-50 flex justify-end">

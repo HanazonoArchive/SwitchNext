@@ -74,6 +74,45 @@ export interface MergedGameCandidate {
   offers: GameRecord["offers"];
 }
 
+function normalizeAppIdKey(appId: string | null | undefined): string | null {
+  const clean = appId?.trim().toLowerCase() ?? "";
+  return clean.length >= 12 ? clean.slice(0, 12) : null;
+}
+
+function extractLatinTitleKey(title: string): string | null {
+  if (!/[a-zA-Z]{3}/.test(title) || !/[\u3040-\u30ff\u3400-\u9fff]/.test(title)) {
+    return null;
+  }
+  const withoutParens = title
+    .replace(/\([^)]*[\u3040-\u30ff\u3400-\u9fff][^)]*\)|（[^）]*[\u3040-\u30ff\u3400-\u9fff][^）]*）/g, " ")
+    .trim();
+  const latinPrefixMatch = withoutParens.match(
+    /^([A-Za-z0-9][A-Za-z0-9\s'’!?:.&,+-]*?)(?:\s*[—–\-|/:]*\s*[\u3040-\u30ff\u3400-\u9fff々〆ヵヶー・！：？\s]+)?$/
+  );
+  if (!latinPrefixMatch?.[1]) return null;
+  const norm = normalizeText(latinPrefixMatch[1]);
+  const words = norm.split(/\s+/).filter(Boolean);
+  const alphaLen = norm.replace(/[^a-z0-9]/g, "").length;
+  if (alphaLen < 4) return null;
+  if (words.length === 1 && alphaLen < 7) return null;
+  return norm;
+}
+
+function extractCoverAssetKey(coverUrl: string | null | undefined): string | null {
+  if (!coverUrl) return null;
+  try {
+    const parsed = new URL(coverUrl);
+    const lastSeg = parsed.pathname.split("/").filter(Boolean).pop()?.toLowerCase() ?? "";
+    const stem = lastSeg.replace(/\.[a-z0-9]+$/, "");
+    if (!stem || stem === "boxart" || stem === "hero" || stem.length < 10) {
+      return null;
+    }
+    return `${parsed.hostname.toLowerCase()}:${stem}`;
+  } catch {
+    return null;
+  }
+}
+
 export function mergeRawSources(params: {
   igdbGames: IgdbGameRaw[];
   timeToBeats: Map<number, IgdbTimeToBeat>;
@@ -83,8 +122,46 @@ export function mergeRawSources(params: {
     { qid: string; enSlug: string | null; jaTitle: string | null; hasPhysical: boolean }
   >;
 }): MergedGameCandidate[] {
+  const uniqueRecords: MergedGameCandidate[] = [];
   const byKey = new Map<string, MergedGameCandidate>();
+  const byAppId = new Map<string, MergedGameCandidate>();
+  const byAltName = new Map<string, MergedGameCandidate>();
+  const byCodeCore = new Map<string, MergedGameCandidate>();
   const slugCounts = new Map<string, number>();
+
+  const registerRecordIndices = (
+    rec: MergedGameCandidate,
+    extraTitles: string[] = []
+  ) => {
+    if (rec.normalizedTitle && !byKey.has(rec.normalizedTitle)) {
+      byKey.set(rec.normalizedTitle, rec);
+    }
+    const appKey = normalizeAppIdKey(rec.applicationId);
+    if (appKey && !byAppId.has(appKey)) {
+      byAppId.set(appKey, rec);
+    }
+    if (rec.productCodeCore) {
+      const codeKey = rec.productCodeCore.toUpperCase();
+      if (!byCodeCore.has(codeKey)) {
+        byCodeCore.set(codeKey, rec);
+      }
+    }
+    const ownLatin = extractLatinTitleKey(rec.title);
+    if (ownLatin) byAltName.set(ownLatin, rec);
+    for (const alt of rec.alternativeNames) {
+      const n = normalizeText(alt);
+      if (n) byAltName.set(n, rec);
+      const altLatin = extractLatinTitleKey(alt);
+      if (altLatin) byAltName.set(altLatin, rec);
+    }
+    for (const extra of extraTitles) {
+      const n = normalizeText(extra);
+      if (n) {
+        if (!byKey.has(n)) byKey.set(n, rec);
+        byAltName.set(n, rec);
+      }
+    }
+  };
 
   const makeUniqueSlug = (base: string) => {
     const clean =
@@ -184,16 +261,8 @@ export function mergeRawSources(params: {
       oneLineHook: ig.summary ? ig.summary.split(".")[0]?.slice(0, 120) : null,
       offers: [],
     };
-    byKey.set(norm, record);
-  }
-
-  const byAltName = new Map<string, MergedGameCandidate>();
-  const byCodeCore = new Map<string, MergedGameCandidate>();
-  for (const rec of byKey.values()) {
-    for (const alt of rec.alternativeNames) {
-      const n = normalizeText(alt);
-      if (n) byAltName.set(n, rec);
-    }
+    uniqueRecords.push(record);
+    registerRecordIndices(record);
   }
 
   const jaToEnTitle = new Map<string, string>();
@@ -203,32 +272,99 @@ export function mergeRawSources(params: {
     }
   }
 
+  const findConservativeJpFuzzyMatch = (
+    item: NormalizedEshopItem,
+    latinTitle: string | null
+  ): MergedGameCandidate | undefined => {
+    if (item.region !== "JP" || !item.supportsEnglish) return undefined;
+    const normPub = normalizeText(item.publisher ?? "");
+    const itemCoverKey = extractCoverAssetKey(item.coverUrl);
+    const hasLatin = Boolean(latinTitle && latinTitle.length >= 4);
+    if (!normPub || item.releaseYear == null || (!hasLatin && !itemCoverKey)) {
+      return undefined;
+    }
+
+    const matches = uniqueRecords.filter((rec) => {
+      if (!rec.regionsAvailable.includes("US") && !rec.regionsAvailable.includes("EU")) {
+        return false;
+      }
+      const candPub = normalizeText(rec.publisherName ?? "");
+      if (!candPub || candPub !== normPub) return false;
+
+      const candYear = rec.switchReleaseYear ?? rec.firstReleaseYear;
+      if (candYear == null || Math.abs(candYear - item.releaseYear!) > 1) {
+        return false;
+      }
+
+      const candCoverKey = extractCoverAssetKey(rec.coverUrl);
+      if (itemCoverKey && candCoverKey && itemCoverKey === candCoverKey) {
+        return true;
+      }
+
+      if (hasLatin && latinTitle) {
+        if (rec.normalizedTitle === latinTitle) return true;
+        if (extractLatinTitleKey(rec.title) === latinTitle) return true;
+        if (
+          rec.alternativeNames.some((alt) => {
+            const normAlt = normalizeText(alt);
+            return normAlt === latinTitle || extractLatinTitleKey(alt) === latinTitle;
+          })
+        ) {
+          return true;
+        }
+      }
+      return false;
+    });
+
+    return matches.length === 1 ? matches[0] : undefined;
+  };
+
   for (const item of params.eshopItems) {
-    const normTitle = normalizeText(item.masterTitle || item.title);
+    const rawMasterTitle = item.masterTitle || item.title;
+    const normTitle = normalizeText(rawMasterTitle);
     if (!normTitle) continue;
 
+    const appIdKey = normalizeAppIdKey(item.applicationId);
+    const codeCoreKey = item.productCodeCore?.trim().toUpperCase() || null;
     const mappedEn = jaToEnTitle.get(normTitle);
+    const latinTitle = extractLatinTitleKey(rawMasterTitle);
+
+    const directLatinMatch =
+      latinTitle && item.region === "JP" && item.supportsEnglish
+        ? (() => {
+            const cand = byKey.get(latinTitle) ?? byAltName.get(latinTitle);
+            if (!cand) return undefined;
+            const itemPub = normalizeText(item.publisher ?? "");
+            const candPub = normalizeText(cand.publisherName ?? "");
+            if (itemPub && candPub && itemPub !== candPub) return undefined;
+            return cand;
+          })()
+        : undefined;
+
     let target =
-      (item.productCodeCore ? byCodeCore.get(item.productCodeCore) : undefined) ??
+      (appIdKey ? byAppId.get(appIdKey) : undefined) ??
+      (codeCoreKey ? byCodeCore.get(codeCoreKey) : undefined) ??
       byKey.get(normTitle) ??
       byAltName.get(normTitle) ??
-      (mappedEn ? byKey.get(mappedEn) : undefined);
+      (mappedEn ? byKey.get(mappedEn) : undefined) ??
+      directLatinMatch ??
+      findConservativeJpFuzzyMatch(item, latinTitle);
 
     if (!target) {
-      const wiki = params.wikiIndex.get(mappedEn ?? normTitle);
+      const wiki = params.wikiIndex.get(mappedEn ?? latinTitle ?? normTitle);
       target = {
-        slug: makeUniqueSlug(item.masterTitle || item.title),
+        slug: makeUniqueSlug(rawMasterTitle),
         canonicalGameId: deriveCanonicalGameId({
-          title: item.masterTitle || item.title,
+          title: rawMasterTitle,
           applicationId: item.applicationId,
-          productCodeCore: item.productCodeCore,
+          productCodeCore: codeCoreKey,
         }),
         editionType: classifyEditionType(item.title, item.isDlc),
-        title: item.masterTitle || item.title,
+        title: rawMasterTitle,
         normalizedTitle: normTitle,
-        alternativeNames: item.title !== item.masterTitle ? [item.title] : [],
+        alternativeNames: item.title !== rawMasterTitle ? [item.title] : [],
         applicationId: item.applicationId,
-        productCodeCore: item.productCodeCore,
+        productCodeCore: codeCoreKey,
         igdbId: null,
         wikidataQid: wiki?.qid ?? null,
         wikipediaTitle: wiki?.enSlug ?? null,
@@ -285,24 +421,43 @@ export function mergeRawSources(params: {
         oneLineHook: item.excerpt ? item.excerpt.slice(0, 120) : null,
         offers: [],
       };
-      byKey.set(normTitle, target);
+      uniqueRecords.push(target);
     }
 
     if (!target.regionsAvailable.includes(item.region)) {
       target.regionsAvailable.push(item.region);
     }
+    if (
+      rawMasterTitle &&
+      normTitle !== target.normalizedTitle &&
+      !target.alternativeNames.includes(rawMasterTitle)
+    ) {
+      target.alternativeNames.push(rawMasterTitle);
+    }
     if (item.applicationId && !target.applicationId) {
       target.applicationId = item.applicationId;
+    }
+    if (codeCoreKey && !target.productCodeCore) {
+      target.productCodeCore = codeCoreKey;
+    }
+    if (item.applicationId || codeCoreKey) {
       target.canonicalGameId = deriveCanonicalGameId({
         title: target.title,
-        applicationId: item.applicationId,
-        productCodeCore: item.productCodeCore ?? target.productCodeCore,
+        applicationId: target.applicationId,
+        productCodeCore: target.productCodeCore,
         igdbId: target.igdbId,
       });
     }
-    if (item.productCodeCore && !target.productCodeCore) {
-      target.productCodeCore = item.productCodeCore;
-      byCodeCore.set(item.productCodeCore, target);
+    // Always register identifiers and aliases regardless of region arrival order
+    registerRecordIndices(target, [
+      rawMasterTitle,
+      ...(latinTitle ? [latinTitle] : []),
+    ]);
+    if (appIdKey && !byAppId.has(appIdKey)) {
+      byAppId.set(appIdKey, target);
+    }
+    if (codeCoreKey && !byCodeCore.has(codeCoreKey)) {
+      byCodeCore.set(codeCoreKey, target);
     }
     if (
       item.coverUrl &&
@@ -399,5 +554,5 @@ export function mergeRawSources(params: {
     }
   }
 
-  return Array.from(byKey.values());
+  return uniqueRecords;
 }

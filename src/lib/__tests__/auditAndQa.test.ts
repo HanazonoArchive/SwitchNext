@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { DiscoverRequestSchema } from "@/app/api/discover/schema";
 import { buildCardViewModel } from "@/components/cards/gameCardUtils";
+import { applyDeterministicFilters } from "@/lib/catalog/filters";
 import { DEFAULT_USD_FX_RATES } from "@/lib/currency";
 import { buildFallbackShelves, buildShelfHeadings } from "@/lib/ai/fallbackShelves";
 import { fallbackPlanQuery } from "@/lib/ai/queryPlanner";
 import { createMemoryLruCache } from "@/lib/cache";
+import { formatJpListingCaveat, isGenuineJpExclusive } from "@/lib/jpImport";
 import { checkIpRateLimit } from "@/lib/rateLimit";
 import { rankCandidatesWithMMR, serializeFactPackets } from "@/lib/ranking/mmrRanker";
 import {
@@ -388,6 +390,53 @@ describe("White-Box, Black-Box & Non-Functional QA Suite", () => {
       expect(getClientIp(xffOnlyReq)).toBe("198.51.100.7");
 
       expect(getClientIp(new Request("http://localhost/api/discover"))).toBe("local-client");
+    });
+
+    it("guards JP eShop exclusive labels and Imports & Niche mode against unlinked Western titles", () => {
+      const jpBase = catalog.find((g) => g.slug === "taito-milestones-5-jp")!;
+      const unlinkedWestern = {
+        ...jpBase,
+        id: 999001,
+        canonicalGameId: "code:BXY4",
+        title: "Spellwire",
+        regionsAvailable: ["JP"] as Array<"US" | "EU" | "JP">,
+        offers: jpBase.offers.filter((o) => o.region === "JP"),
+        supportsEnglish: true,
+        supportedLanguages: ["en_us"],
+        summary: "※本作は日本語に対応しておりません。\nSpellwire is a puzzle battle game.",
+        oneLineHook: "※本作は日本語に対応しておりません。",
+      };
+
+      expect(isGenuineJpExclusive(unlinkedWestern)).toBe(false);
+      expect(formatJpListingCaveat(unlinkedWestern)).toBe("JP eShop listing");
+
+      const vm = buildCardViewModel({
+        game: unlinkedWestern,
+        scores: {
+          composite: 60,
+          quality: 60,
+          tasteMatch: 0,
+          graphMatch: 0,
+          hiddenGem: 0,
+          dealValue: 0,
+          craftLegitimacy: 70,
+          matchedPulledBy: [],
+          matchedTags: [],
+        },
+        countryCode: "US",
+        fxRates: DEFAULT_USD_FX_RATES,
+      });
+      expect(vm.isJpImport).toBe(false);
+      expect(vm.caveatText).toBe("JP eShop listing");
+      expect(vm.caveatText).not.toContain("JP eShop exclusive");
+
+      const { eligible: importEligible } = applyDeterministicFilters(
+        [...catalog, unlinkedWestern],
+        [],
+        { ...DEFAULT_FILTERS, mode: "import_exclusives", originFilter: "all" }
+      );
+      expect(importEligible.some((g) => g.id === unlinkedWestern.id)).toBe(false);
+      expect(importEligible.some((g) => g.slug === "taito-milestones-5-jp")).toBe(true);
     });
   });
 });

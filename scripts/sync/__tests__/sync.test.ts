@@ -144,4 +144,229 @@ describe("Ingestion, Deduplication & Anti-Slop Sync Tests", () => {
     expect(famOnly.criticScore).toBe(90);
     expect(famOnly.criticCount).toBe(15);
   });
+
+  it("links US, EU (applicationId + productCode), and katakana JP listings into one record regardless of arrival order", () => {
+    const baseItem = {
+      nsuid: "70010000128890",
+      productCode: null,
+      productCodeCore: null,
+      applicationId: null,
+      publisher: "No More Robots",
+      genres: ["Puzzle"],
+      supportedLanguages: ["en"],
+      supportsEnglish: true,
+      hasDemo: false,
+      hasPhysical: false,
+      digitalVersion: true,
+      isDelisted: false,
+      isDlc: false,
+      isSwitch2: false,
+      hasSwitch2Upgrade: false,
+      ns2CompatibilityCode: null,
+      releaseYear: 2026,
+      popularityRank: null,
+      currency: "USD",
+      regularPrice: 14.99,
+      salePrice: null,
+      priceUsdEquiv: 14.99,
+      discountPct: 0,
+      eshopUrl: null,
+      coverUrl: null,
+      excerpt: "Puzzle repair shop",
+    };
+
+    const usItem = { ...baseItem, region: "US" as const, title: "Piece by Piece", masterTitle: "Piece by Piece" };
+    const euItem = {
+      ...baseItem,
+      region: "EU" as const,
+      title: "Piece by Piece",
+      masterTitle: "Piece by Piece",
+      productCode: "HACPBWMRA",
+      productCodeCore: "BWMR",
+      applicationId: "0100c1e028c1c000",
+      currency: "GBP",
+    };
+    const jpItem = {
+      ...baseItem,
+      region: "JP" as const,
+      title: "ピースバイピース",
+      masterTitle: "ピースバイピース",
+      nsuid: "70010000128891",
+      productCode: "BWMRA",
+      productCodeCore: "BWMR",
+      currency: "JPY",
+      regularPrice: 1800,
+      priceUsdEquiv: 11.84,
+      supportedLanguages: ["ja", "en_us"],
+    };
+
+    const mergedForward = mergeRawSources({
+      igdbGames: [],
+      timeToBeats: new Map(),
+      wikiIndex: new Map(),
+      eshopItems: [usItem, euItem, jpItem],
+    });
+    expect(mergedForward).toHaveLength(1);
+    expect(mergedForward[0].regionsAvailable).toEqual(["US", "EU", "JP"]);
+    expect(mergedForward[0].applicationId).toBe("0100c1e028c1c000");
+
+    const mergedReverse = mergeRawSources({
+      igdbGames: [],
+      timeToBeats: new Map(),
+      wikiIndex: new Map(),
+      eshopItems: [jpItem, euItem, usItem],
+    });
+    expect(mergedReverse).toHaveLength(1);
+    expect(mergedReverse[0].regionsAvailable).toEqual(["JP", "EU", "US"]);
+  });
+
+  it("links EU and JP items sharing applicationId even when productCodeCore is absent", () => {
+    expect(extractProductCodeCore("BEEPABCD1")).toBe("ABCD");
+
+    const merged = mergeRawSources({
+      igdbGames: [],
+      timeToBeats: new Map(),
+      wikiIndex: new Map(),
+      eshopItems: [
+        {
+          region: "EU",
+          title: "Temtem: Swarm",
+          masterTitle: "Temtem: Swarm",
+          nsuid: "70010000098315",
+          productCode: null,
+          productCodeCore: null,
+          applicationId: "01004230239a2000",
+          publisher: "CremaGames",
+          genres: ["Action"],
+          supportedLanguages: ["en"],
+          supportsEnglish: true,
+          hasDemo: false,
+          hasPhysical: false,
+          digitalVersion: true,
+          isDelisted: false,
+          isDlc: false,
+          isSwitch2: false,
+          hasSwitch2Upgrade: false,
+          ns2CompatibilityCode: null,
+          releaseYear: 2027,
+          popularityRank: null,
+          currency: "GBP",
+          regularPrice: 9.99,
+          salePrice: null,
+          priceUsdEquiv: 12.65,
+          discountPct: 0,
+          eshopUrl: null,
+          coverUrl: null,
+          excerpt: "Arena survival",
+        },
+        {
+          region: "JP",
+          title: "テムテム：スウォーム",
+          masterTitle: "テムテム：スウォーム",
+          nsuid: "70010000098316",
+          productCode: null,
+          productCodeCore: null,
+          applicationId: "01004230239a2000",
+          publisher: "CremaGames",
+          genres: [],
+          supportedLanguages: ["ja", "en_us"],
+          supportsEnglish: true,
+          hasDemo: false,
+          hasPhysical: false,
+          digitalVersion: true,
+          isDelisted: false,
+          isDlc: false,
+          isSwitch2: false,
+          hasSwitch2Upgrade: false,
+          ns2CompatibilityCode: null,
+          releaseYear: 2027,
+          popularityRank: null,
+          currency: "JPY",
+          regularPrice: 1200,
+          salePrice: null,
+          priceUsdEquiv: 7.89,
+          discountPct: 0,
+          eshopUrl: null,
+          coverUrl: null,
+          excerpt: null,
+        },
+      ],
+    });
+    expect(merged).toHaveLength(1);
+    expect(merged[0].regionsAvailable).toEqual(["EU", "JP"]);
+  });
+
+  it("never merges two distinct games that only share publisher and release year", () => {
+    const merged = mergeRawSources({
+      igdbGames: [],
+      timeToBeats: new Map(),
+      wikiIndex: new Map(),
+      eshopItems: [
+        {
+          region: "US",
+          title: "Dungeon Cards One",
+          masterTitle: "Dungeon Cards One",
+          nsuid: "70010000100001",
+          productCode: null,
+          productCodeCore: null,
+          applicationId: null,
+          publisher: "Same Indie Publisher",
+          genres: ["Puzzle"],
+          supportedLanguages: ["en"],
+          supportsEnglish: true,
+          hasDemo: false,
+          hasPhysical: false,
+          digitalVersion: true,
+          isDelisted: false,
+          isDlc: false,
+          isSwitch2: false,
+          hasSwitch2Upgrade: false,
+          ns2CompatibilityCode: null,
+          releaseYear: 2026,
+          popularityRank: null,
+          currency: "USD",
+          regularPrice: 9.99,
+          salePrice: null,
+          priceUsdEquiv: 9.99,
+          discountPct: 0,
+          eshopUrl: null,
+          coverUrl: "https://assets.example.com/game-one-abcdef1234.jpg",
+          excerpt: "First game",
+        },
+        {
+          region: "JP",
+          title: "まったく別のパズル",
+          masterTitle: "まったく別のパズル",
+          nsuid: "70010000100002",
+          productCode: "ZZZ1A",
+          productCodeCore: "ZZZ1",
+          applicationId: null,
+          publisher: "Same Indie Publisher",
+          genres: [],
+          supportedLanguages: ["ja", "en_us"],
+          supportsEnglish: true,
+          hasDemo: false,
+          hasPhysical: false,
+          digitalVersion: true,
+          isDelisted: false,
+          isDlc: false,
+          isSwitch2: false,
+          hasSwitch2Upgrade: false,
+          ns2CompatibilityCode: null,
+          releaseYear: 2026,
+          popularityRank: null,
+          currency: "JPY",
+          regularPrice: 1200,
+          salePrice: null,
+          priceUsdEquiv: 7.89,
+          discountPct: 0,
+          eshopUrl: null,
+          coverUrl: "https://img-eshop.cdn.nintendo.net/i/other9876543210.jpg",
+          excerpt: "Different game",
+        },
+      ],
+    });
+    expect(merged).toHaveLength(2);
+    expect(merged.map((m) => m.regionsAvailable)).toEqual([["US"], ["JP"]]);
+  });
 });

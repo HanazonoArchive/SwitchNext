@@ -1,3 +1,4 @@
+import { isGenuineJpExclusive } from "../jpImport";
 import { scoreGameQuery } from "../searchMatch";
 import { isEnglishTag } from "../tags";
 import type { DiscoverFilters, GameRecord, LibraryEntry } from "../types";
@@ -189,11 +190,7 @@ export function applyDeterministicFilters(
     }
 
     if (filters.regionFilter === "JP_EXCLUSIVE") {
-      const isJpOnly =
-        g.regionsAvailable.includes("JP") &&
-        !g.regionsAvailable.includes("US") &&
-        !g.regionsAvailable.includes("EU");
-      if (!isJpOnly) return false;
+      if (!isGenuineJpExclusive(g)) return false;
     } else if (filters.regionFilter === "US_EU") {
       if (
         !g.regionsAvailable.includes("US") &&
@@ -296,12 +293,8 @@ export function applyDeterministicFilters(
     ) {
       return false;
     }
-    if (filters.mode === "import_exclusives") {
-      const isJpOnly =
-        g.regionsAvailable.includes("JP") &&
-        !g.regionsAvailable.includes("US") &&
-        !g.regionsAvailable.includes("EU");
-      if (!isJpOnly) return false;
+    if (filters.mode === "import_exclusives" && !isGenuineJpExclusive(g)) {
+      return false;
     }
     if (filters.mode === "new_releases") {
       const releaseYr = g.switchReleaseYear ?? g.firstReleaseYear ?? 0;

@@ -1,4 +1,5 @@
 import { formatPriceFromUsd } from "@/lib/currency";
+import { formatJpListingCaveat, isGenuineJpExclusive } from "@/lib/jpImport";
 import { getRatingStyle, type RatingVisualStyle } from "@/lib/ratingStyle";
 import { sanitizeEnglishTags } from "@/lib/tags";
 import type { GameRecord, ScoreBreakdown } from "@/lib/types";
@@ -98,10 +99,7 @@ export function buildCardViewModel(params: {
     game.hltbMainH && game.hltbMainH > 0
       ? `${Number.isInteger(game.hltbMainH) ? game.hltbMainH : game.hltbMainH.toFixed(1)}h`
       : "N/A";
-  const isJpImport =
-    !game.regionsAvailable.includes("US") &&
-    !game.regionsAvailable.includes("EU") &&
-    game.regionsAvailable.includes("JP");
+  const isJpImport = isGenuineJpExclusive(game);
 
   const editorialPitch =
     formatDescriptionPreview(game.oneLineHook) ||
@@ -122,21 +120,19 @@ export function buildCardViewModel(params: {
         ? `${validPulledBy} — ${editorialPitch}`
         : editorialPitch;
 
+  const jpCaveat = formatJpListingCaveat(game);
   const caveatText =
     cleanCaveat(caveat) ??
     (game.isCloudVersion
       ? "Cloud streaming required"
-      : isJpImport
-        ? game.supportsEnglish
-          ? "JP eShop exclusive | English supported"
-          : "JP eShop exclusive | Japanese only"
-        : game.postLaunchRedemption
+      : jpCaveat ??
+        (game.postLaunchRedemption
           ? "Post-launch updates lifted player consensus"
           : game.hasDemo
             ? "Free eShop demo available"
             : game.hasSwitch2Upgrade
               ? "Switch 2 Edition / upgrade available"
-              : null);
+              : null));
 
   const yearLabel =
     game.switchReleaseYear &&

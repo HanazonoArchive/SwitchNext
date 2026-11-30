@@ -1,3 +1,4 @@
+import { formatJpListingCaveat } from "../jpImport";
 import type {
   CuratedPick,
   DiscoverFilters,
@@ -12,12 +13,9 @@ export function buildCaveatFromFacts(item: RankedGame): string {
 
   if (g.isCloudVersion) notes.push("Cloud streaming required (no offline play)");
   if (g.isDelisted) notes.push("Delisted digitally (physical cartridge only)");
-  if (!g.regionsAvailable.includes("US") && g.regionsAvailable.includes("JP")) {
-    notes.push(
-      g.supportsEnglish
-        ? "JP eShop exclusive (English supported)"
-        : "JP eShop exclusive (no English)"
-    );
+  const jpCaveat = formatJpListingCaveat(g);
+  if (jpCaveat) {
+    notes.push(jpCaveat);
   }
   if (g.switchPerfTier === "compromised") {
     notes.push("Compromised Switch 1 framerate");

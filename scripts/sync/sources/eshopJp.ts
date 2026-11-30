@@ -12,6 +12,10 @@ export interface JpSearchItem {
   titlek?: string;
   text?: string;
   url?: string | null;
+  /**
+   * 5-character Nintendo product code (e.g. `BWMRA`).
+   * Note: `search.nintendo.jp` does not expose `application_id`.
+   */
   icode?: string;
   hard?: string;
   sform?: string;

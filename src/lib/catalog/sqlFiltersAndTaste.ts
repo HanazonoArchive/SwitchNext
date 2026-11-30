@@ -26,6 +26,10 @@ import type { DiscoverFilters, LibraryEntry, SortOrder } from "../types";
 
 const GENERIC_BROAD_TAGS = new Set(["action", "adventure", "indie"]);
 
+function buildGenuineJpExclusiveSql(): SQL {
+  return sql`'JP' = ANY(${games.regionsAvailable}) AND NOT ('US' = ANY(${games.regionsAvailable}) OR 'EU' = ANY(${games.regionsAvailable})) AND COALESCE(${games.summary}, '') !~ '(日本語に対応しておりません|日本語非対応|日本語は含まれておりません|日本語サポートなし)' AND COALESCE(${games.oneLineHook}, '') !~ '(日本語に対応しておりません|日本語非対応|日本語は含まれておりません|日本語サポートなし)' AND (${games.supportsEnglish} = false OR array_to_string(${games.supportedLanguages}, '|') ~* '(^|\\|)(ja|jp|jpn|日本語)([_-]|\\||$)')`;
+}
+
 /**
  * Expands genre/mechanic tags with common storefront aliases so SQL array
  * filters match equivalent spellings such as "rpg" and "role-playing".
@@ -142,9 +146,7 @@ export function buildDiscoverSqlWhere(
   }
 
   if (filters.regionFilter === "JP_EXCLUSIVE") {
-    conditions.push(
-      sql`'JP' = ANY(${games.regionsAvailable}) AND NOT ('US' = ANY(${games.regionsAvailable}) OR 'EU' = ANY(${games.regionsAvailable}))`
-    );
+    conditions.push(buildGenuineJpExclusiveSql());
   } else if (filters.regionFilter === "US_EU") {
     conditions.push(
       sql`('US' = ANY(${games.regionsAvailable}) OR 'EU' = ANY(${games.regionsAvailable}))`
@@ -229,9 +231,7 @@ export function buildDiscoverSqlWhere(
     conditions.push(sql`(${games.hltbMainH} IS NULL OR ${games.hltbMainH} <= 20)`);
   }
   if (filters.mode === "import_exclusives") {
-    conditions.push(
-      sql`'JP' = ANY(${games.regionsAvailable}) AND NOT ('US' = ANY(${games.regionsAvailable}) OR 'EU' = ANY(${games.regionsAvailable}))`
-    );
+    conditions.push(buildGenuineJpExclusiveSql());
   }
   if (filters.mode === "new_releases") {
     conditions.push(

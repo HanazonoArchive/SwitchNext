@@ -70,11 +70,16 @@ export function convertToUsd(
   return Number((amount / rate).toFixed(2));
 }
 
+/**
+ * Extracts the 4-character core game identifier shared across regional SKUs.
+ * - EU/US Switch 1 (`HACPAURQA` -> `AURQ`) and Switch 2 (`BEEPA...` -> `...`)
+ * - JP `search.nintendo.jp` `icode` (5-char title code like `BWMRA` -> `BWMR`)
+ */
 export function extractProductCodeCore(code: string | null | undefined): string | null {
   if (!code) return null;
   const clean = code.trim().toUpperCase();
-  const hacMatch = clean.match(/HAC[A-Z]?([A-Z0-9]{4})/);
-  if (hacMatch) return hacMatch[1];
-  if (clean.length >= 4 && clean.length <= 6) return clean.slice(0, 4);
+  const hacOrBeeMatch = clean.match(/(?:HAC|BEE)[A-Z]?([A-Z0-9]{4})/);
+  if (hacOrBeeMatch) return hacOrBeeMatch[1];
+  if (/^[A-Z0-9]{4,6}$/.test(clean)) return clean.slice(0, 4);
   return null;
 }
