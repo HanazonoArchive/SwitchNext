@@ -67,7 +67,10 @@ export async function getGameDetailBySlug(
   const db = getDb();
   const rows = await withTransientDbRetry(() =>
     db
-      .select(GAME_CATALOG_PROJECTION)
+      .select({
+        ...GAME_CATALOG_PROJECTION,
+        summary: games.summary,
+      })
       .from(games)
       .where(and(eq(games.slug, cleanSlug), eq(games.isStale, false)))
       .limit(1)

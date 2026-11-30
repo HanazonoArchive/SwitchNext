@@ -48,7 +48,7 @@ export function DossierHero({
           )}
         </div>
 
-        <div className="flex-1 min-w-0 flex flex-col justify-between gap-3 py-0.5">
+        <div className="flex-1 min-w-0 flex flex-col justify-start gap-3 pt-0.5">
           <dl className="grid grid-cols-[72px_1fr] gap-x-3 gap-y-2 text-xs items-baseline">
             <dt className="text-[11px] font-mono text-[#68707d]">Publisher</dt>
             <dd
