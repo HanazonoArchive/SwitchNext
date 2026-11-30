@@ -116,12 +116,15 @@ function formatTagHeading(rawTag: string): string {
     .join(" ");
 }
 
-function findDominantAnchorTitle(
+function findDominantAnchor(
   ranked: RankedGame[],
   library: LibraryEntry[]
-): string | null {
+): { title: string; kind: "loved" | "owned" } | null {
   const loved = library.filter((e) => e.status === "loved");
-  if (loved.length === 0) return null;
+  const owned = library.filter((e) => e.status === "owned");
+  const pool = loved.length > 0 ? loved : owned;
+  if (pool.length === 0) return null;
+  const kind: "loved" | "owned" = loved.length > 0 ? "loved" : "owned";
 
   const counts = new Map<string, number>();
   for (const item of ranked.slice(0, 30)) {
@@ -137,8 +140,20 @@ function findDominantAnchorTitle(
       bestCount = count;
     }
   }
-  return bestTitle ?? loved[loved.length - 1]?.title ?? null;
+  const fallbackTitle = pool[pool.length - 1]?.title;
+  const finalTitle = bestTitle ?? fallbackTitle;
+  return finalTitle ? { title: finalTitle, kind } : null;
 }
+
+const IGNORED_SHELF_TAGS = new Set([
+  "steam achievements",
+  "steam cloud",
+  "steam trading cards",
+  "full controller support",
+  "partial controller support",
+  "singleplayer",
+  "single player",
+]);
 
 function findTopRecurringMatchedTag(
   ranked: RankedGame[],
@@ -149,7 +164,7 @@ function findTopRecurringMatchedTag(
   for (const item of ranked.slice(0, 35)) {
     for (const tag of item.scores.matchedTags) {
       const lower = tag.trim().toLowerCase();
-      if (!lower || vibeSet.has(lower)) continue;
+      if (!lower || vibeSet.has(lower) || IGNORED_SHELF_TAGS.has(lower)) continue;
       counts.set(lower, (counts.get(lower) ?? 0) + 1);
     }
   }
@@ -176,23 +191,28 @@ export function buildShelfHeadings(
   filters: DiscoverFilters,
   library: LibraryEntry[] = []
 ): ShelfHeadings {
-  const anchorTitle = findDominantAnchorTitle(ranked, library);
+  const anchor = findDominantAnchor(ranked, library);
   const activeVibes = (filters.starterVibes ?? [])
     .map((v) => v.trim())
     .filter(Boolean);
-  const isPersonalized = Boolean(anchorTitle) || activeVibes.length > 0;
+  const isPersonalized = Boolean(anchor) || activeVibes.length > 0;
   const formattedVibes = activeVibes.slice(0, 2).map(formatTagHeading).join(" & ");
   const topMatchedTag = isPersonalized
     ? findTopRecurringMatchedTag(ranked, activeVibes)
     : null;
 
-  const primary = anchorTitle
+  const primary = anchor
     ? {
-        name: `Because You Loved ${anchorTitle}`,
+        name:
+          anchor.kind === "loved"
+            ? `Because You Loved ${anchor.title}`
+            : `Matches From Your Library: ${anchor.title}`,
         subtitle:
           activeVibes.length > 0
-            ? `Tuned to ${anchorTitle} and your ${formattedVibes} mood`
-            : "Games sharing mechanics, pacing, and DNA with your favorites",
+            ? `Tuned to ${anchor.title} and your ${formattedVibes} mood`
+            : anchor.kind === "loved"
+              ? "Games sharing mechanics, pacing, and DNA with your favorites"
+              : "Games sharing genres and mechanics with what you already play",
       }
     : activeVibes.length > 0
       ? {

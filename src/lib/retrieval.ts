@@ -159,6 +159,16 @@ function sortRankedGames(
       r.game.lowestSaleUsdEquiv ?? r.game.lowestPriceUsdEquiv ?? 9999;
     ordered.sort((a, b) => {
       switch (sortBy) {
+        case "highest_match":
+          return (
+            b.scores.tasteMatch - a.scores.tasteMatch ||
+            b.game.effectiveQualityScore - a.game.effectiveQualityScore
+          );
+        case "lowest_match":
+          return (
+            a.scores.tasteMatch - b.scores.tasteMatch ||
+            a.game.effectiveQualityScore - b.game.effectiveQualityScore
+          );
         case "top_rated":
           return b.game.effectiveQualityScore - a.game.effectiveQualityScore;
         case "hidden_gems":
@@ -356,6 +366,7 @@ export async function retrieveAndRankCandidates(params: {
       avoidTags: params.overrides?.avoidTags,
       boostKeywords: params.overrides?.boostKeywords,
       referenceGames: cold.referenceGames,
+      queryScores: filteredRes.queryScores,
       topK: params.topK ?? Math.max(48, filteredRes.eligible.length),
     });
 
@@ -437,6 +448,7 @@ export async function retrieveAndRankCandidates(params: {
     avoidTags: params.overrides?.avoidTags,
     boostKeywords: params.overrides?.boostKeywords,
     referenceGames: referenceGamesInMemory,
+    queryScores: activeQueryScores,
     topK: params.topK ?? Math.max(48, effectiveEligible.length),
     precomputedIdf: idfMap,
     getPrecomputedVector: getVector,

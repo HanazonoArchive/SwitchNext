@@ -165,6 +165,19 @@ export function normalizeGenreAlias(rawGenre: string): string {
   return norm;
 }
 
+const NON_GAMEPLAY_KEYWORDS = new Set([
+  "singleplayer",
+  "single player",
+  "steam achievements",
+  "steam cloud",
+  "steam trading cards",
+  "full controller support",
+  "partial controller support",
+  "captions available",
+  "stats",
+  "includes level editor",
+]);
+
 export function collectWeightedTags(game: GameRecord): Map<string, number> {
   const weights = new Map<string, number>();
   const add = (
@@ -174,10 +187,10 @@ export function collectWeightedTags(game: GameRecord): Map<string, number> {
     normalizer: (raw: string) => string = normalizeText
   ) => {
     for (const raw of list) {
-      const k = `${prefix}:${normalizer(raw)}`;
-      if (!k.endsWith(":")) {
-        weights.set(k, Math.max(weights.get(k) ?? 0, w));
-      }
+      const normalized = normalizer(raw);
+      if (!normalized || NON_GAMEPLAY_KEYWORDS.has(normalized)) continue;
+      const k = `${prefix}:${normalized}`;
+      weights.set(k, Math.max(weights.get(k) ?? 0, w));
     }
   };
   const implicitMechanics = extractMechanicsFromText(

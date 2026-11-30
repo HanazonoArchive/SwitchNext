@@ -19,7 +19,7 @@ interface GameCardProps {
   fitSummary?: string;
   caveat?: string;
   libraryStatus?: LibraryStatus;
-  isPersonalized?: boolean;
+  showMatchBadge?: boolean;
   viewMode?: ViewMode;
   countryCode?: string;
   fxRates?: Record<string, number>;
@@ -34,7 +34,7 @@ export function GameCard({
   fitSummary,
   caveat,
   libraryStatus,
-  isPersonalized = false,
+  showMatchBadge = false,
   viewMode = "tile",
   countryCode = DEFAULT_COUNTRY_CODE,
   fxRates = DEFAULT_USD_FX_RATES,
@@ -47,7 +47,7 @@ export function GameCard({
     pulledBy,
     fitSummary,
     caveat,
-    isPersonalized,
+    showMatchBadge,
     countryCode,
     fxRates,
   });

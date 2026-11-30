@@ -138,11 +138,11 @@ export function computeShelfCacheKey(
   library: LibraryEntry[]
 ): string {
   const raw = JSON.stringify({
-    v: "v17",
+    v: "v20",
     filters,
     library: canonicalLibraryList(library),
   });
-  return `shelves:v17:${createHash("sha256").update(raw).digest("hex")}`;
+  return `shelves:v20:${createHash("sha256").update(raw).digest("hex")}`;
 }
 
 export function computeDiscoverCacheKey(
@@ -153,7 +153,7 @@ export function computeDiscoverCacheKey(
   pageSize = 48
 ): string {
   const raw = JSON.stringify({
-    v: "v17",
+    v: "v20",
     filters,
     library: canonicalLibraryList(library),
     sortBy,

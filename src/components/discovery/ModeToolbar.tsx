@@ -62,7 +62,7 @@ export function ModeToolbar({
       <div className="flex flex-wrap items-center gap-2 shrink-0">
         <StyledSelect
           value={sortBy}
-          className="w-40"
+          className="w-44"
           onChange={(v) => onChangeSortBy(v as SortOrder)}
           options={SORT_OPTIONS}
         />

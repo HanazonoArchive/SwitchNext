@@ -1,6 +1,6 @@
 import type { DiscoverResponse } from "../types";
 
-const STORAGE_CACHE_KEY = "switchnext_discover_cache_v17";
+const STORAGE_CACHE_KEY = "switchnext_discover_cache_v20";
 const BROWSER_CACHE_TTL_MS = 24 * 3600 * 1000;
 const MAX_BROWSER_CACHE_ENTRIES = 16;
 

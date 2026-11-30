@@ -78,6 +78,7 @@ export interface RankOptions {
   avoidTags?: string[];
   boostKeywords?: string[];
   referenceGames?: GameRecord[];
+  queryScores?: Map<number, number>;
   topK?: number;
   precomputedIdf?: Map<string, number>;
   getPrecomputedVector?: (g: GameRecord) => Map<string, number>;
@@ -100,6 +101,7 @@ export function rankCandidatesWithMMR(options: RankOptions): {
     avoidTags = [],
     boostKeywords = [],
     referenceGames = [],
+    queryScores,
     topK = 35,
     precomputedIdf,
     getPrecomputedVector,
@@ -155,7 +157,7 @@ export function rankCandidatesWithMMR(options: RankOptions): {
   };
   addAveraged(lovedGames, 1.0);
   addAveraged(referenceGames, 0.9);
-  addAveraged(ownedGames, 0.25);
+  addAveraged(ownedGames, lovedGames.length > 0 ? 0.35 : 0.85);
   addAveraged(dislikedGames, -0.75);
 
   const refVectors = referenceGames.map((g) => ({
@@ -186,6 +188,7 @@ export function rankCandidatesWithMMR(options: RankOptions): {
     referenceGames.length > 0;
   const coldStart =
     lovedGames.length === 0 &&
+    ownedGames.length === 0 &&
     !hasPromptIntent &&
     (filters.starterVibes?.length ?? 0) === 0;
   const weights = getModeWeights(filters.mode, coldStart, hasPromptIntent);
@@ -287,6 +290,14 @@ export function rankCandidatesWithMMR(options: RankOptions): {
         0,
         4
       );
+    } else if (queryScores) {
+      const qScore = queryScores.get(g.id) ?? 0;
+      if (qScore > 0) {
+        const qNorm = Math.max(0, Math.min(1, qScore / 100));
+        tasteMatch = coldStart
+          ? qNorm
+          : Math.max(0, Math.min(1, qNorm * 0.8 + Math.max(0, cosSim) * 0.2));
+      }
     }
 
     let graphHits = 0;
@@ -298,6 +309,17 @@ export function rankCandidatesWithMMR(options: RankOptions): {
       if (matchesSimilar) {
         graphHits += 1;
         pulledBy.push(loved.title);
+      }
+    }
+    if (lovedGames.length === 0) {
+      for (const owned of ownedGames) {
+        const matchesSimilar =
+          (g.igdbId != null && owned.similarIgdbIds.includes(g.igdbId)) ||
+          (owned.igdbId != null && g.similarIgdbIds.includes(owned.igdbId));
+        if (matchesSimilar) {
+          graphHits += 0.7;
+          pulledBy.push(owned.title);
+        }
       }
     }
     if (pulledBy.length === 0 && lovedVectors.length > 0 && gVec) {

@@ -925,4 +925,94 @@ describe("API Route Integration Tests", () => {
       )
     ).toBe(true);
   });
+
+  it("sorts catalog results cleanly by highest_match and lowest_match when personalized", async () => {
+    const botw = fixtureCatalog.find((g) => g.title.includes("Breath of the Wild"))!;
+    const makeSortReq = (sortBy: "highest_match" | "lowest_match", ip: string) =>
+      discoverPost(
+        new Request("http://localhost:3000/api/discover", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-forwarded-for": ip },
+          body: JSON.stringify({
+            filters: { consoleTarget: "switch1", mode: "all" },
+            library: [
+              {
+                gameId: botw.id,
+                canonicalGameId: botw.canonicalGameId,
+                title: botw.title,
+                status: "loved",
+              },
+            ],
+            sortBy,
+            page: 1,
+            pageSize: 12,
+          }),
+        })
+      );
+
+    const [highRes, lowRes] = await Promise.all([
+      makeSortReq("highest_match", "10.0.0.35"),
+      makeSortReq("lowest_match", "10.0.0.36"),
+    ]);
+    expect(highRes.status).toBe(200);
+    expect(lowRes.status).toBe(200);
+
+    const highData = (await highRes.json()) as DiscoverResponse;
+    const lowData = (await lowRes.json()) as DiscoverResponse;
+
+    expect(highData.browseResults[0]?.scores.tasteMatch).toBeGreaterThanOrEqual(
+      highData.browseResults[highData.browseResults.length - 1]?.scores.tasteMatch ?? 0
+    );
+    expect(lowData.browseResults[0]?.scores.tasteMatch).toBeLessThanOrEqual(
+      lowData.browseResults[lowData.browseResults.length - 1]?.scores.tasteMatch ?? 100
+    );
+    expect(highData.browseResults[0]?.scores.tasteMatch).toBeGreaterThan(
+      lowData.browseResults[0]?.scores.tasteMatch ?? 0
+    );
+
+    // Owned-only My Library entries (with 0 Loved and empty search prompt) also personalize recommendations
+    const ownedOnlyRes = await discoverPost(
+      new Request("http://localhost:3000/api/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.37" },
+        body: JSON.stringify({
+          filters: { consoleTarget: "switch1", mode: "balanced", prompt: "" },
+          library: [
+            {
+              gameId: botw.id,
+              canonicalGameId: botw.canonicalGameId,
+              title: botw.title,
+              status: "owned",
+            },
+          ],
+          sortBy: "recommended",
+          page: 1,
+        }),
+      })
+    );
+    expect(ownedOnlyRes.status).toBe(200);
+    const ownedData = (await ownedOnlyRes.json()) as DiscoverResponse;
+    expect(ownedData.meta.coldStart).toBe(false);
+    expect(ownedData.shelves[0]?.name).toContain("Matches From Your Library");
+    const topMatchPct = Math.round(ownedData.shelves[0]?.picks[0]?.scores.tasteMatch ?? 0);
+    expect(topMatchPct).toBeGreaterThan(25);
+
+    // Direct search input ("BOTW") computes real query relevance tasteMatch scores (never 17%)
+    const directRes = await discoverPost(
+      new Request("http://localhost:3000/api/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.38" },
+        body: JSON.stringify({
+          filters: { consoleTarget: "switch1", mode: "all", prompt: "BOTW" },
+          library: [],
+          sortBy: "recommended",
+          page: 1,
+        }),
+      })
+    );
+    expect(directRes.status).toBe(200);
+    const directData = (await directRes.json()) as DiscoverResponse;
+    expect(directData.browseResults[0]?.game.title).toContain("Breath of the Wild");
+    expect(Math.round(directData.browseResults[0]?.scores.tasteMatch ?? 0)).toBeGreaterThanOrEqual(85);
+  });
 });

@@ -566,15 +566,21 @@ function buildSqlTasteBoostExpression(
 ): SQL | null {
   const rowById = new Map(libraryRows.map((r) => [r.id, r]));
   const rowByCanon = new Map(libraryRows.map((r) => [r.canonicalGameId, r]));
+  const rowByNormTitle = new Map(libraryRows.map((r) => [r.normalizedTitle, r]));
 
   const lovedIgdbIds = new Set<number>();
   const lovedSimilarIgdbIds = new Set<number>();
+  const ownedIgdbIds = new Set<number>();
+  const ownedSimilarIgdbIds = new Set<number>();
   const lovedTags = new Set<string>();
   const ownedTags = new Set<string>();
   const dislikedRawTags = new Set<string>();
 
   for (const entry of library) {
-    const row = rowById.get(entry.gameId) ?? rowByCanon.get(entry.canonicalGameId);
+    const row =
+      rowById.get(entry.gameId) ??
+      rowByCanon.get(entry.canonicalGameId) ??
+      rowByNormTitle.get(normalizeText(entry.title));
     if (!row) continue;
 
     const tags = expandSqlTagSynonyms([...row.mechanicsTags, ...row.genres]);
@@ -590,6 +596,14 @@ function buildSqlTasteBoostExpression(
       }
       for (const t of tags) lovedTags.add(t);
     } else if (entry.status === "owned") {
+      if (row.igdbId && Number.isSafeInteger(row.igdbId) && row.igdbId > 0 && row.igdbId <= PG_INT32_MAX) {
+        ownedIgdbIds.add(row.igdbId);
+      }
+      for (const sid of row.similarIgdbIds) {
+        if (Number.isSafeInteger(sid) && sid > 0 && sid <= PG_INT32_MAX) {
+          ownedSimilarIgdbIds.add(sid);
+        }
+      }
       for (const t of tags) ownedTags.add(t);
     } else if (entry.status === "disliked") {
       for (const t of row.mechanicsTags) {
@@ -627,8 +641,12 @@ function buildSqlTasteBoostExpression(
   ])
     .filter((t) => !prefTagSet.has(t))
     .slice(0, 16);
-  const lovedIds = Array.from(lovedIgdbIds).slice(0, 40);
-  const lovedSimilar = Array.from(lovedSimilarIgdbIds).slice(0, 80);
+  const lovedIds = Array.from(
+    lovedIgdbIds.size > 0 ? lovedIgdbIds : ownedIgdbIds
+  ).slice(0, 40);
+  const lovedSimilar = Array.from(
+    lovedSimilarIgdbIds.size > 0 ? lovedSimilarIgdbIds : ownedSimilarIgdbIds
+  ).slice(0, 80);
   const kwList = (boostKeywords ?? [])
     .map((k) => k.trim().toLowerCase())
     .filter((k) => k.length >= 3)
@@ -682,6 +700,16 @@ function buildDiscoverSqlOrderBy(
   sortBy: SortOrder,
   tasteBoostSql: SQL | null = null
 ): SQL[] {
+  if (sortBy === "highest_match") {
+    return tasteBoostSql
+      ? [sql`${tasteBoostSql} DESC`, desc(games.effectiveQualityScore), asc(games.id)]
+      : [desc(games.effectiveQualityScore), asc(games.id)];
+  }
+  if (sortBy === "lowest_match") {
+    return tasteBoostSql
+      ? [sql`${tasteBoostSql} ASC`, asc(games.effectiveQualityScore), asc(games.id)]
+      : [asc(games.effectiveQualityScore), asc(games.id)];
+  }
   if (sortBy === "top_rated") {
     return [desc(games.effectiveQualityScore), asc(games.id)];
   }
@@ -1017,9 +1045,16 @@ export async function retrieveColdCandidatesFromSql(params: {
   const libCanonicals = Array.from(
     new Set(params.library.map((e) => e.canonicalGameId).filter(Boolean))
   );
+  const libNormTitles = Array.from(
+    new Set(
+      params.library
+        .map((e) => normalizeText(e.title))
+        .filter((t) => t.length >= 2)
+    )
+  ).slice(0, 60);
 
   const [libraryRows, referenceRows] = await Promise.all([
-    libIds.length > 0 || libCanonicals.length > 0
+    libIds.length > 0 || libCanonicals.length > 0 || libNormTitles.length > 0
       ? withTransientDbRetry(() =>
           db
             .select(GAME_CATALOG_PROJECTION)
@@ -1029,6 +1064,9 @@ export async function retrieveColdCandidatesFromSql(params: {
                 libIds.length > 0 ? inArray(games.id, libIds) : undefined,
                 libCanonicals.length > 0
                   ? inArray(games.canonicalGameId, libCanonicals)
+                  : undefined,
+                libNormTitles.length > 0
+                  ? inArray(games.normalizedTitle, libNormTitles)
                   : undefined
               )
             )

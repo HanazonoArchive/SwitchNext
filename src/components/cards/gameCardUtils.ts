@@ -76,7 +76,7 @@ export function buildCardViewModel(params: {
   pulledBy?: string;
   fitSummary?: string;
   caveat?: string;
-  isPersonalized?: boolean;
+  showMatchBadge?: boolean;
   countryCode: string;
   fxRates: Record<string, number>;
 }): CardViewModel {
@@ -86,7 +86,7 @@ export function buildCardViewModel(params: {
     pulledBy,
     fitSummary,
     caveat,
-    isPersonalized = false,
+    showMatchBadge = false,
     countryCode,
     fxRates,
   } = params;
@@ -159,17 +159,11 @@ export function buildCardViewModel(params: {
   ]).slice(0, 6);
 
   const fitPct = Math.round(scores.tasteMatch);
-  const tasteTags = isPersonalized
+  const tasteTags = showMatchBadge
     ? sanitizeEnglishTags(scores.matchedTags).slice(0, 2)
     : [];
-  const showTasteBadge =
-    isPersonalized &&
-    fitPct >= 30 &&
-    (scores.matchedPulledBy.length > 0 ||
-      tasteTags.length > 0 ||
-      fitPct >= 52);
-  const tasteMatchBadge = showTasteBadge ? `${fitPct}% Match` : null;
-  const tasteMatchStyle = showTasteBadge ? getRatingStyle(fitPct) : null;
+  const tasteMatchBadge = showMatchBadge ? `${fitPct}% Match` : null;
+  const tasteMatchStyle = showMatchBadge ? getRatingStyle(fitPct) : null;
 
   return {
     priceLabel: price.label,

@@ -80,6 +80,8 @@ export const DISCOVERY_MODES: Array<{ id: DiscoveryMode; label: string }> = [
 
 export const SORT_OPTIONS: Array<{ value: SortOrder; label: string }> = [
   { value: "recommended", label: "Sort: Recommended" },
+  { value: "highest_match", label: "Sort: Highest Match" },
+  { value: "lowest_match", label: "Sort: Lowest Match" },
   { value: "top_rated", label: "Sort: Highest Rated" },
   { value: "hidden_gems", label: "Sort: Hidden Gems" },
   { value: "lowest_price", label: "Sort: Lowest Price" },
