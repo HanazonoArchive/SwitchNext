@@ -14,6 +14,7 @@ import { DossierSummaryAndTags } from "@/components/dossier/DossierSummaryAndTag
 import {
   buildDossierMetadata,
   HAS_JAPANESE_REGEX,
+  isHookRedundantWithDescription,
 } from "@/components/dossier/dossierFormatters";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { useFxRates } from "@/hooks/useFxRates";
@@ -46,10 +47,12 @@ export function GameDetailView({
   const fxRates = useFxRates(initialFxRates);
 
   const meta = buildDossierMetadata(game, scores);
-  const rawVerdictSource =
-    game.oneLineHook && game.oneLineHook !== meta.descriptionParagraph
-      ? game.oneLineHook
-      : null;
+  const rawVerdictSource = isHookRedundantWithDescription(
+    game.oneLineHook,
+    meta.descriptionParagraph
+  )
+    ? null
+    : game.oneLineHook!;
 
   const {
     translatedMap,
@@ -113,8 +116,8 @@ export function GameDetailView({
       />
 
       <OverlayScrollArea className="flex-1" scrollClassName="p-4 lg:p-6">
-        <main className="max-w-6xl mx-auto space-y-6">
-          <div>
+        <main className="max-w-6xl mx-auto space-y-8">
+          <div className="space-y-4">
             <button
               type="button"
               onClick={handleBack}
@@ -122,88 +125,89 @@ export function GameDetailView({
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back
             </button>
-          </div>
 
-          <section className="rounded-lg border border-[#252a34] bg-[#15181e] p-5 lg:p-6 space-y-6">
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-3.5 min-w-0">
               <span
                 title={meta.ratingTooltip}
-                className={`shrink-0 inline-flex items-center justify-center min-w-10 h-10 px-2 rounded border font-mono tabular-nums text-base font-bold leading-none ${meta.ratingStyle.badgeClass}`}
+                className={`shrink-0 inline-flex items-center justify-center min-w-11 h-11 px-2.5 rounded border font-mono tabular-nums text-base font-bold leading-none ${meta.ratingStyle.badgeClass}`}
               >
                 {meta.ratingDisplay}
               </span>
-              <h1 className="text-lg sm:text-xl font-semibold text-[#edeff2] leading-tight">
-                {game.title}
-              </h1>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-7 space-y-6">
-                <DossierHero
-                  game={game}
-                  libraryStatus={libraryStatusMap.get(game.id)}
-                  onLibraryAction={setLibraryStatus}
-                />
-
-                <DossierSummaryAndTags
-                  game={game}
-                  descriptionParagraph={meta.descriptionParagraph}
-                  hasJapaneseDescription={hasJapaneseDescription}
-                  displayedDescription={displayedDescription}
-                  showingTranslation={showingTranslation}
-                  isTranslatingDescription={translatingGameId === game.id}
-                  hasTranslateError={translateErrorGameId === game.id}
-                  onToggleTranslate={() =>
-                    meta.descriptionParagraph &&
-                    handleToggleTranslate(game.id, meta.descriptionParagraph)
-                  }
-                  allTags={meta.allTags}
-                  verdictText={rawVerdictSource}
-                  isEditorialVerdict={false}
-                  isVerdictTranslated={isVerdictTranslated}
-                  isTranslatingVerdict={isTranslatingVerdict}
-                  displayedVerdict={displayedVerdict}
-                  matchedText={meta.matchedText}
-                  perfText={meta.perfText}
-                  distinctCaveat={meta.distinctCaveat}
-                />
-
-                <DossierDetailsTable game={game} />
-              </div>
-
-              <div className="lg:col-span-5 space-y-6 lg:border-l lg:border-[#252a34] lg:pl-6">
-                <DossierOffersAndDlc
-                  game={gameWithResolvedOffers}
-                  dlcs={dlcs}
-                  isLoadingDlc={isLoadingDlc}
-                  isLoadingLivePrices={isLoadingLivePrices}
-                  countryCode={prefs.countryCode}
-                  fxRates={fxRates}
-                />
-
-                <div className="pt-4 border-t border-[#252a34]">
-                  <DossierScoreMeters
-                    game={game}
-                    scores={scores}
-                    showTasteMatch={library.length > 0}
-                  />
-                </div>
+              <div className="min-w-0">
+                <span className="block text-[11px] font-mono uppercase tracking-wider text-[#68707d]">
+                  Game Title
+                </span>
+                <h1 className="text-xl sm:text-2xl font-semibold text-[#edeff2] leading-tight">
+                  {game.title}
+                </h1>
               </div>
             </div>
-          </section>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+            <div className="lg:col-span-7 space-y-7">
+              <DossierHero
+                game={game}
+                libraryStatus={libraryStatusMap.get(game.id)}
+                onLibraryAction={setLibraryStatus}
+              />
+
+              <DossierSummaryAndTags
+                game={game}
+                descriptionParagraph={meta.descriptionParagraph}
+                hasJapaneseDescription={hasJapaneseDescription}
+                displayedDescription={displayedDescription}
+                showingTranslation={showingTranslation}
+                isTranslatingDescription={translatingGameId === game.id}
+                hasTranslateError={translateErrorGameId === game.id}
+                onToggleTranslate={() =>
+                  meta.descriptionParagraph &&
+                  handleToggleTranslate(game.id, meta.descriptionParagraph)
+                }
+                allTags={meta.allTags}
+                verdictText={rawVerdictSource}
+                isEditorialVerdict={false}
+                isVerdictTranslated={isVerdictTranslated}
+                isTranslatingVerdict={isTranslatingVerdict}
+                displayedVerdict={displayedVerdict}
+                matchedText={meta.matchedText}
+                perfText={meta.perfText}
+                distinctCaveat={meta.distinctCaveat}
+              />
+
+              <DossierDetailsTable game={game} />
+            </div>
+
+            <div className="lg:col-span-5 space-y-7">
+              <DossierOffersAndDlc
+                game={gameWithResolvedOffers}
+                dlcs={dlcs}
+                isLoadingDlc={isLoadingDlc}
+                isLoadingLivePrices={isLoadingLivePrices}
+                countryCode={prefs.countryCode}
+                fxRates={fxRates}
+              />
+
+              <DossierScoreMeters
+                game={game}
+                scores={scores}
+                showTasteMatch={library.length > 0}
+              />
+            </div>
+          </div>
 
           {relatedGames.length > 0 && (
-            <section className="space-y-3">
+            <section className="space-y-4 pt-4">
               <div>
                 <h2 className="text-[15px] font-semibold tracking-tight text-[#edeff2]">
-                  Related Switch Games
+                  Similar Switch Games
                 </h2>
                 <p className="text-xs text-[#68707d]">
-                  Similar titles in this genre and series
+                  Related titles in this genre and series
                 </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                {relatedGames.slice(0, 4).map((item) => (
+                {relatedGames.slice(0, 12).map((item) => (
                   <GameCard
                     key={item.game.id}
                     game={item.game}

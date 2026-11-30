@@ -51,7 +51,7 @@ export function DossierDetailsTable({ game }: { game: GameRecord }) {
       </div>
       <div className="border border-[#252a34] rounded overflow-hidden text-xs">
         <table className="w-full text-left">
-          <tbody className="divide-y divide-[#252a34] bg-[#0e1014]">
+          <tbody className="divide-y divide-[#252a34] bg-[#15181e]/60">
             <tr>
               <th className="py-2 px-3 w-40 font-mono text-[11px] font-normal text-[#68707d]">
                 English Supported

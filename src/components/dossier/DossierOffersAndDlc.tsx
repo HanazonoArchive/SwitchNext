@@ -59,7 +59,7 @@ export function DossierOffersAndDlc({
                 <th className="py-2 px-3">Link</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#252a34] bg-[#0e1014]">
+            <tbody className="divide-y divide-[#252a34] bg-[#15181e]/60">
               {offersToShow.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="py-2.5 px-3 text-[#68707d]">
@@ -163,7 +163,7 @@ export function DossierOffersAndDlc({
                   <th className="py-2 px-3">Link</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#252a34] bg-[#0e1014]">
+              <tbody className="divide-y divide-[#252a34] bg-[#15181e]/60">
                 {dlcs.map((dlc) => (
                   <tr key={dlc.id}>
                     <td className="py-2 px-3">
@@ -214,7 +214,7 @@ export function DossierOffersAndDlc({
         )}
       </div>
 
-      <div className="pt-2 border-t border-[#252a34] flex flex-wrap gap-2">
+      <div className="pt-1 flex flex-wrap gap-2">
         {safeWikipediaUrl && (
           <a
             href={safeWikipediaUrl}

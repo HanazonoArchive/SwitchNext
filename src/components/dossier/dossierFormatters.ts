@@ -137,6 +137,41 @@ export function formatConsoleLabel(
   }
 }
 
+const STOREFRONT_NOISE_TAGS = new Set([
+  "steam achievements",
+  "steam cloud",
+  "steam trading cards",
+  "steam leaderboards",
+  "full controller support",
+  "partial controller support",
+  "remote play together",
+  "remote play on tv",
+  "remote play on tablet",
+  "family sharing",
+  "captions available",
+  "includes level editor",
+]);
+
+/**
+ * Returns true when a hook string merely repeats the opening text of the main description.
+ */
+export function isHookRedundantWithDescription(
+  hook: string | null | undefined,
+  description: string | null | undefined
+): boolean {
+  if (!hook) return true;
+  if (!description) return false;
+  const norm = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
+  const nh = norm(hook);
+  const nd = norm(description);
+  if (!nh) return true;
+  return nd.startsWith(nh.slice(0, Math.min(48, nh.length))) || nd.includes(nh);
+}
+
 /**
  * Computes normalized display fields for a game dossier (tags, verdict, rating badge, caveats).
  */
@@ -152,8 +187,9 @@ export function buildDossierMetadata(
     ...game.gameModes,
     ...game.keywords,
   ])
+    .filter((t) => !STOREFRONT_NOISE_TAGS.has(t.toLowerCase().replace(/-/g, " ")))
     .map(formatTag)
-    .slice(0, 16);
+    .slice(0, 8);
 
   const descriptionParagraph = formatSingleParagraph(
     game.summary || game.oneLineHook

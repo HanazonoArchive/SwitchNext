@@ -108,7 +108,7 @@ export async function getGameDetailBySlug(
           )!
         )
         .orderBy(desc(games.effectiveQualityScore))
-        .limit(36)
+        .limit(60)
     );
   }
 
@@ -130,7 +130,7 @@ export async function getGameDetailBySlug(
     )
   )
     .sort((a, b) => scoreRelatedCandidate(primaryGame, b) - scoreRelatedCandidate(primaryGame, a))
-    .slice(0, 4);
+    .slice(0, 12);
 
   const { ranked } = rankCandidatesWithMMR({
     catalogForIdf: [primaryGame, ...dedupedRelated],

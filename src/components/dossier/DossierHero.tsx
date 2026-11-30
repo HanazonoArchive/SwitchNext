@@ -26,9 +26,9 @@ export function DossierHero({
       : optimized;
 
   return (
-    <>
-      <div className="flex gap-4">
-        <div className="relative w-44 sm:w-48 aspect-video shrink-0 rounded border border-[#252a34] bg-[#0b0d11] overflow-hidden self-start">
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row gap-4 sm:gap-5">
+        <div className="relative w-full sm:w-64 md:w-72 aspect-video shrink-0 rounded-md border border-[#252a34] bg-[#0b0d11] overflow-hidden self-start">
           {coverSrc && failedUrl !== coverSrc ? (
             <Image
               src={coverSrc}
@@ -37,7 +37,7 @@ export function DossierHero({
               unoptimized
               loading="eager"
               decoding="async"
-              sizes="(max-width: 640px) 176px, 192px"
+              sizes="(max-width: 640px) 100vw, 288px"
               onError={() => setFailedUrl(coverSrc)}
               className="object-cover"
             />
@@ -48,8 +48,8 @@ export function DossierHero({
           )}
         </div>
 
-        <div className="flex-1 min-w-0 flex flex-col justify-between gap-2.5">
-          <dl className="grid grid-cols-[68px_1fr] gap-x-3 gap-y-1.5 text-xs items-baseline">
+        <div className="flex-1 min-w-0 flex flex-col justify-between gap-3 py-0.5">
+          <dl className="grid grid-cols-[72px_1fr] gap-x-3 gap-y-2 text-xs items-baseline">
             <dt className="text-[11px] font-mono text-[#68707d]">Publisher</dt>
             <dd
               className="text-[#edeff2] truncate"
@@ -108,7 +108,7 @@ export function DossierHero({
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2.5">
         <button
           type="button"
           onClick={() => {
@@ -118,7 +118,7 @@ export function DossierHero({
           className={`flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded border transition-colors ${
             libraryStatus === "loved"
               ? "border-[#c94a43] bg-[#c94a43]/20 text-white"
-              : "border-[#252a34] bg-[#1c2028] hover:border-[#c94a43] text-[#edeff2]"
+              : "border-[#252a34] bg-[#15181e] hover:border-[#c94a43] text-[#edeff2]"
           }`}
         >
           <Heart className="w-3.5 h-3.5 text-[#c94a43]" /> Loved
@@ -132,7 +132,7 @@ export function DossierHero({
           className={`flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded border transition-colors ${
             libraryStatus === "owned"
               ? "border-[#3fb978] bg-[#3fb978]/15 text-[#edeff2]"
-              : "border-[#252a34] bg-[#1c2028] hover:border-[#3c4454] text-[#edeff2]"
+              : "border-[#252a34] bg-[#15181e] hover:border-[#3c4454] text-[#edeff2]"
           }`}
         >
           <Check className="w-3.5 h-3.5 text-[#3fb978]" /> Own It
@@ -146,12 +146,12 @@ export function DossierHero({
           className={`flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded border transition-colors ${
             libraryStatus === "disliked"
               ? "border-[#d99b38] bg-[#d99b38]/15 text-[#d99b38]"
-              : "border-[#252a34] bg-[#1c2028] hover:border-[#3c4454] text-[#9ba3b0]"
+              : "border-[#252a34] bg-[#15181e] hover:border-[#3c4454] text-[#9ba3b0]"
           }`}
         >
           <X className="w-3.5 h-3.5" /> Skip
         </button>
       </div>
-    </>
+    </div>
   );
 }
