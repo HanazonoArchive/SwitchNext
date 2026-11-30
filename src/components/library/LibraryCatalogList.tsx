@@ -6,6 +6,7 @@ import { LibrarySkeletonRows } from "../SkeletonCards";
 
 export function LibraryCatalogList({
   isLoadingInitial,
+  isSearching = false,
   games,
   total,
   hasMore,
@@ -16,6 +17,7 @@ export function LibraryCatalogList({
   onLoadMore,
 }: {
   isLoadingInitial: boolean;
+  isSearching?: boolean;
   games: GameRecord[];
   total: number;
   hasMore: boolean;
@@ -32,8 +34,12 @@ export function LibraryCatalogList({
       <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-[#68707d]">
         <span>
           {isLoadingInitial
-            ? "Searching A–Z Catalog..."
-            : `Catalog A–Z (${games.length} of ${total} shown)`}
+            ? isSearching
+              ? "Searching Catalog..."
+              : "Loading Top Switch Games..."
+            : isSearching
+              ? `Matching Games (${games.length} of ${total} shown)`
+              : `Popular Switch Games (${games.length} of ${total} shown)`}
         </span>
       </div>
 

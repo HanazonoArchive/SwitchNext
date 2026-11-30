@@ -33,6 +33,16 @@ export function GameCardTile({
           />
         </div>
 
+        {vm.tasteMatchBadge && vm.tasteMatchStyle && (
+          <div className="absolute bottom-2 left-2">
+            <span
+              className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold tracking-tight tabular-nums bg-[#0e1014]/90 border border-[#323947] rounded ${vm.tasteMatchStyle.textClass}`}
+            >
+              {vm.tasteMatchBadge}
+            </span>
+          </div>
+        )}
+
         <div className="absolute bottom-2 right-2">
           <CardActionButtons
             game={game}
@@ -50,13 +60,6 @@ export function GameCardTile({
           <p className="text-[11px] text-[#68707d] truncate mt-0.5">
             {game.publisherName || "Unknown"} | {vm.yearLabel}
           </p>
-          {vm.tasteMatchBadge && (
-            <div className="flex items-center gap-1 mt-1.5 flex-wrap">
-              <span className="px-1.5 py-0.5 text-[10px] font-mono font-medium rounded bg-[#e84a43]/12 text-[#f08b86] border border-[#e84a43]/30 truncate max-w-full">
-                {vm.tasteMatchBadge}
-              </span>
-            </div>
-          )}
         </div>
 
         <div className="flex items-center justify-between gap-3 text-[11.5px] font-mono tabular-nums pt-1.5 border-t border-[#252a34]">

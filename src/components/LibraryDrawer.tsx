@@ -113,8 +113,11 @@ export function LibraryDrawer({
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
       try {
+        const trimmed = query.trim();
+        const sortParam = trimmed ? "az" : "quality";
+        const hideSlopParam = trimmed ? "false" : "true";
         const res = await fetch(
-          `/api/games?q=${encodeURIComponent(query)}&hideSlop=false&sort=az&limit=${PAGE_LIMIT}&offset=0`,
+          `/api/games?q=${encodeURIComponent(query)}&hideSlop=${hideSlopParam}&sort=${sortParam}&limit=${PAGE_LIMIT}&offset=0`,
           { signal: ctrl.signal }
         );
         if (res.ok) {
@@ -168,8 +171,11 @@ export function LibraryDrawer({
     const nextOffset = catalogState.games.length;
     setCatalogState((prev) => ({ ...prev, loadingMore: true }));
     try {
+      const trimmed = query.trim();
+      const sortParam = trimmed ? "az" : "quality";
+      const hideSlopParam = trimmed ? "false" : "true";
       const res = await fetch(
-        `/api/games?q=${encodeURIComponent(query)}&hideSlop=false&sort=az&limit=${PAGE_LIMIT}&offset=${nextOffset}`
+        `/api/games?q=${encodeURIComponent(query)}&hideSlop=${hideSlopParam}&sort=${sortParam}&limit=${PAGE_LIMIT}&offset=${nextOffset}`
       );
       if (!res.ok) {
         setCatalogState((prev) => ({ ...prev, loadingMore: false }));
@@ -291,7 +297,7 @@ export function LibraryDrawer({
               maxLength={120}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by title, acronym (BOTW, NMS), ID, keyword, or studio..."
+              placeholder="Search Switch games to add..."
               className="w-full pl-9 pr-3 py-2 text-xs rounded bg-[#0e1014] border border-[#252a34] text-[#edeff2] placeholder:text-[#68707d] focus:outline-none focus:border-[#c94a43] transition-colors"
             />
           </div>
@@ -322,6 +328,7 @@ export function LibraryDrawer({
         <OverlayScrollArea className="flex-1" scrollClassName="p-4 space-y-5">
           <LibraryCatalogList
             isLoadingInitial={isLoadingInitial}
+            isSearching={Boolean(query.trim())}
             games={catalogState.games}
             total={catalogState.total}
             hasMore={catalogState.hasMore}

@@ -54,7 +54,7 @@ export const SEARCH_NOISE_WORDS = new Set([
 ]);
 
 const ADVISORY_PROMPT_REGEX =
-  /\b(like|similar to|alternatives? to|instead of|besides|other than|except|no\s+(?:zelda|mario|nintendo|pokemon|xenoblade|turn[- ]?based|roguelike|gacha)|not\s+(?:zelda|mario|nintendo|pokemon|xenoblade)|under\s+\d+\s*(?:h|hr|hrs|hours|\$)|below\s+\$?\d+|hidden gems?)\b/i;
+  /\b(like|similar to|alternatives? to|instead of|besides|other than|except|i\s+(?:just\s+)?want(?:\s+to\s+play)?|looking\s+for|recommend(?:\s+me)?|suggest(?:\s+me)?|what\s+should\s+i\s+play|no\s+(?:zelda|mario|nintendo|pokemon|xenoblade|turn[- ]?based|roguelike|gacha)|not\s+(?:zelda|mario|nintendo|pokemon|xenoblade)|under\s+\$?\d+\s*(?:h|hr|hrs|hours|\$|usd|dollars|bucks)?|below\s+\$?\d+|hidden gems?)\b/i;
 
 const TITLE_ARTICLES = new Set(["the", "a", "an", "of", "and", "in", "to", "for", "on", "at"]);
 
@@ -114,7 +114,10 @@ function collectGameIdentifiers(game: GameRecord): string[] {
 }
 
 export function isAdvisoryPrompt(prompt: string): boolean {
-  return ADVISORY_PROMPT_REGEX.test(prompt.trim());
+  const trimmed = prompt.trim();
+  if (!trimmed) return false;
+  if (/^like\s+a\s+dragon\b/i.test(trimmed)) return false;
+  return ADVISORY_PROMPT_REGEX.test(trimmed);
 }
 
 /**

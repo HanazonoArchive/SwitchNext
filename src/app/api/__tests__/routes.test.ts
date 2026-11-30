@@ -867,4 +867,62 @@ describe("API Route Integration Tests", () => {
     expect(moodData.meta.coldStart).toBe(false);
     expect(moodData.shelves[0]?.name).toContain("Matched to Your Mood");
   });
+
+  it("handles natural-language prompts like 'i want to play genshin like games' without dumping unrelated shooters/deckbuilders", async () => {
+    const genshinBalancedRes = await discoverPost(
+      new Request("http://localhost:3000/api/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.33" },
+        body: JSON.stringify({
+          filters: {
+            consoleTarget: "switch1",
+            mode: "balanced",
+            prompt: "i want to play genshin like games",
+          },
+          library: [],
+          page: 1,
+        }),
+      })
+    );
+    expect(genshinBalancedRes.status).toBe(200);
+    const balancedData = (await genshinBalancedRes.json()) as DiscoverResponse;
+    expect(balancedData.meta.coldStart).toBe(false);
+    const allPicks = [
+      ...balancedData.shelves.flatMap((s) => s.picks),
+      ...balancedData.browseResults,
+    ];
+    expect(allPicks.length).toBeGreaterThan(0);
+    // Excluded card/deckbuilder genres when user asks for open-world Genshin-like ARPGs
+    expect(allPicks.some((r) => r.game.slug === "slay-the-spire")).toBe(false);
+
+    // In mode="all" (like the user's List view screenshot), top matches go directly into browseResults
+    const genshinAllRes = await discoverPost(
+      new Request("http://localhost:3000/api/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.34" },
+        body: JSON.stringify({
+          filters: {
+            consoleTarget: "switch1",
+            mode: "all",
+            prompt: "i want to play genshin like games",
+          },
+          library: [],
+          page: 1,
+        }),
+      })
+    );
+    expect(genshinAllRes.status).toBe(200);
+    const allData = (await genshinAllRes.json()) as DiscoverResponse;
+    expect(allData.browseResults.some((r) => r.game.slug === "slay-the-spire")).toBe(false);
+    const topTitles = allData.browseResults.slice(0, 6).map((r) => r.game.title);
+    expect(
+      topTitles.some(
+        (t) =>
+          t.includes("Breath of the Wild") ||
+          t.includes("Immortals Fenyx") ||
+          t.includes("Dragon's Dogma") ||
+          t.includes("Xenoblade")
+      )
+    ).toBe(true);
+  });
 });

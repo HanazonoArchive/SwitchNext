@@ -13,7 +13,8 @@ import {
   searchColdGamesFromSql,
 } from "./catalog/sqlFastPath";
 import { rankCandidatesWithMMR } from "./ranking/mmrRanker";
-import { isAdvisoryPrompt, scoreGameQuery } from "./searchMatch";
+import { collectWeightedTags, normalizeGenreAlias } from "./ranking/text";
+import { ACRONYM_ALIASES, isAdvisoryPrompt, scoreGameQuery } from "./searchMatch";
 import type {
   DiscoverFilters,
   GameRecord,
@@ -181,6 +182,60 @@ function sortRankedGames(
   return ordered;
 }
 
+function filterAdvisoryCandidatesInMemory(
+  eligible: GameRecord[],
+  overrides: QueryOverrides | undefined,
+  referenceGames: GameRecord[]
+): GameRecord[] {
+  if (!overrides?.requireTasteMatch) return eligible;
+  const avoidSet = new Set(
+    (overrides.avoidTags ?? []).map((a) => normalizeGenreAlias(a)).filter(Boolean)
+  );
+  const genericSet = new Set(["action", "adventure", "indie"]);
+  const refTags = referenceGames.flatMap((r) => [...r.mechanicsTags, ...r.genres]);
+  const rawDesired = [
+    ...(overrides.desiredTags ?? []),
+    ...(overrides.desiredTags && overrides.desiredTags.length > 0 ? [] : refTags),
+  ];
+  const expandedDesired = rawDesired.map((d) => normalizeGenreAlias(d)).filter(Boolean);
+  const specificDesired = expandedDesired.filter((d) => !genericSet.has(d));
+  const requiredTags = specificDesired.length > 0 ? specificDesired : expandedDesired;
+  const kwList = (overrides.boostKeywords ?? [])
+    .map((k) => k.trim().toLowerCase())
+    .filter((k) => k.length >= 3);
+
+  const matched = eligible.filter((g) => {
+    const tagSet = new Set<string>();
+    for (const k of collectWeightedTags(g).keys()) tagSet.add(k.slice(2));
+    for (const av of avoidSet) {
+      if (tagSet.has(av)) return false;
+    }
+    if (requiredTags.length === 0 && kwList.length === 0) return true;
+    const hay = `${g.title} ${g.oneLineHook ?? ""} ${g.summary ?? ""}`.toLowerCase();
+    return (
+      requiredTags.some((t) => tagSet.has(t) || hay.includes(t)) ||
+      kwList.some((k) => hay.includes(k))
+    );
+  });
+
+  return matched.length > 0 ? matched : eligible;
+}
+
+function findReferenceGamesInMemory(
+  catalog: GameRecord[],
+  referenceTitle: string | null | undefined
+): GameRecord[] {
+  const ref = (referenceTitle ?? "").trim().toLowerCase();
+  if (ref.length < 2) return [];
+  const compact = ref.replace(/[^a-z0-9]/g, "");
+  const aliases = ACRONYM_ALIASES[compact] ?? [];
+  const terms = [ref, ...aliases];
+  return catalog
+    .filter((g) => !isStandaloneDlc(g) && terms.some((t) => g.title.toLowerCase().includes(t)))
+    .sort((a, b) => b.effectiveQualityScore - a.effectiveQualityScore)
+    .slice(0, 2);
+}
+
 export async function retrieveAndRankCandidates(params: {
   library: LibraryEntry[];
   filters: DiscoverFilters;
@@ -241,6 +296,10 @@ export async function retrieveAndRankCandidates(params: {
       page: requestedPage,
       pageSize,
       desiredTags: params.overrides?.desiredTags,
+      avoidTags: params.overrides?.avoidTags,
+      boostKeywords: params.overrides?.boostKeywords,
+      referenceTitle: params.overrides?.referenceTitle,
+      requireTasteMatch: params.overrides?.requireTasteMatch,
       excludeGameIds: params.excludeGameIds,
       excludeCanonicalIds: params.excludeCanonicalIds,
     });
@@ -258,7 +317,7 @@ export async function retrieveAndRankCandidates(params: {
       directSearchQuery
     );
 
-    if (advisory && directSearchQuery && filteredRes.eligible.length === 0) {
+    if (advisory && filteredRes.eligible.length === 0) {
       cold = await retrieveColdCandidatesFromSql({
         filters: effectiveFilters,
         library: params.library,
@@ -267,6 +326,10 @@ export async function retrieveAndRankCandidates(params: {
         page: requestedPage,
         pageSize,
         desiredTags: params.overrides?.desiredTags,
+        avoidTags: params.overrides?.avoidTags,
+        boostKeywords: params.overrides?.boostKeywords,
+        referenceTitle: params.overrides?.referenceTitle,
+        requireTasteMatch: false,
         excludeGameIds: params.excludeGameIds,
         excludeCanonicalIds: params.excludeCanonicalIds,
       });
@@ -284,13 +347,15 @@ export async function retrieveAndRankCandidates(params: {
     }
 
     const { ranked: rankedAll, coldStart } = rankCandidatesWithMMR({
-      catalogForIdf: combinedPool,
+      catalogForIdf: [...combinedPool, ...cold.referenceGames],
       candidates: filteredRes.eligible,
       library: params.library,
       libraryGamesMap: filteredRes.libraryGamesMap,
       filters: effectiveFilters,
       desiredTags: params.overrides?.desiredTags,
       avoidTags: params.overrides?.avoidTags,
+      boostKeywords: params.overrides?.boostKeywords,
+      referenceGames: cold.referenceGames,
       topK: params.topK ?? Math.max(48, filteredRes.eligible.length),
     });
 
@@ -351,7 +416,16 @@ export async function retrieveAndRankCandidates(params: {
       : { eligible, libraryGamesMap, queryScores };
 
   const activeQueryScores = resolvedFilter.queryScores;
-  const effectiveEligible = resolvedFilter.eligible;
+  const referenceGamesInMemory = advisory
+    ? findReferenceGamesInMemory(catalog, params.overrides?.referenceTitle)
+    : [];
+  const effectiveEligible = advisory
+    ? filterAdvisoryCandidatesInMemory(
+        resolvedFilter.eligible,
+        params.overrides,
+        referenceGamesInMemory
+      )
+    : resolvedFilter.eligible;
 
   const { ranked: rankedAll, coldStart } = rankCandidatesWithMMR({
     catalogForIdf: catalog,
@@ -361,6 +435,8 @@ export async function retrieveAndRankCandidates(params: {
     filters: effectiveFilters,
     desiredTags: params.overrides?.desiredTags,
     avoidTags: params.overrides?.avoidTags,
+    boostKeywords: params.overrides?.boostKeywords,
+    referenceGames: referenceGamesInMemory,
     topK: params.topK ?? Math.max(48, effectiveEligible.length),
     precomputedIdf: idfMap,
     getPrecomputedVector: getVector,

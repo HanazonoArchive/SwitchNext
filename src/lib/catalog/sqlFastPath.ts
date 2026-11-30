@@ -252,13 +252,84 @@ async function hydratePublishersAndOffers(
   return { pubRows, offerRows };
 }
 
+const GENERIC_BROAD_TAGS = new Set(["action", "adventure", "indie"]);
+
+function expandSqlTagSynonyms(tags: string[]): string[] {
+  const out = new Set<string>();
+  for (const raw of tags) {
+    const t = raw.trim().toLowerCase();
+    if (!t) continue;
+    out.add(t);
+    if (t === "rpg" || t === "role-playing" || t === "role playing") {
+      out.add("rpg");
+      out.add("role-playing");
+      out.add("role playing");
+    } else if (t === "action rpg" || t === "jrpg") {
+      out.add("action rpg");
+      out.add("rpg");
+      out.add("role-playing");
+    } else if (t === "co-op") {
+      out.add("co-op");
+      out.add("multiplayer");
+      out.add("co-operative");
+    } else if (t === "shooter" || t === "fps") {
+      out.add("shooter");
+      out.add("first-person shooter");
+    } else if (t === "visual novel" || t === "story rich") {
+      out.add("visual novel");
+      out.add("story rich");
+      out.add("narrative");
+    }
+  }
+  return Array.from(out);
+}
+
+async function lookupVirtualReferenceRows(
+  referenceTitle: string | null | undefined
+): Promise<CatalogGameRow[]> {
+  const trimmed = (referenceTitle ?? "").trim();
+  if (trimmed.length < 2) return [];
+  const normRef = normalizeText(trimmed);
+  const compact = normRef.replace(/[^a-z0-9]/g, "");
+  if (!normRef && !compact) return [];
+
+  const aliasTitles = ACRONYM_ALIASES[compact] ?? [];
+  const searchTerms = Array.from(new Set([normRef, ...aliasTitles].filter(Boolean)));
+  const titleConds = searchTerms.map((term) => {
+    const pat = `%${escapeLikePattern(term)}%`;
+    return or(
+      sql`lower(${games.normalizedTitle}) LIKE ${pat} ESCAPE '\\'`,
+      sql`lower(${games.title}) LIKE ${pat} ESCAPE '\\'`
+    )!;
+  });
+
+  const db = getDb();
+  return withTransientDbRetry(() =>
+    db
+      .select(GAME_CATALOG_PROJECTION)
+      .from(games)
+      .where(and(buildNotStandaloneDlcCondition(), or(...titleConds))!)
+      .orderBy(desc(games.effectiveQualityScore), asc(games.id))
+      .limit(2)
+  );
+}
+
+interface AdvisorySqlRelevance {
+  desiredTags?: string[];
+  boostKeywords?: string[];
+  avoidTags?: string[];
+  requireTasteMatch?: boolean;
+  referenceRows?: CatalogGameRow[];
+}
+
 function buildDiscoverSqlWhere(
   filters: DiscoverFilters,
   library: LibraryEntry[],
   directSearchQuery: string,
   excludeGameIds?: number[],
   excludeCanonicalIds?: string[],
-  excludeFranchiseIds?: number[]
+  excludeFranchiseIds?: number[],
+  advisoryRelevance?: AdvisorySqlRelevance
 ): SQL {
   const conditions: SQL[] = [buildNotStandaloneDlcCondition()];
 
@@ -423,6 +494,64 @@ function buildDiscoverSqlWhere(
     );
   }
 
+  if (!directSearchQuery && advisoryRelevance?.requireTasteMatch) {
+    const avoidExpanded = expandSqlTagSynonyms(
+      advisoryRelevance.avoidTags ?? []
+    ).slice(0, 12);
+    if (avoidExpanded.length > 0) {
+      const avoidArr = sql`ARRAY[${sql.join(avoidExpanded.map((s) => sql`${s}`), sql`, `)}]::text[]`;
+      conditions.push(
+        sql`NOT EXISTS (SELECT 1 FROM unnest(${games.genres} || ${games.mechanicsTags} || ${games.keywords}) AS _av WHERE lower(_av) = ANY(${avoidArr}))`
+      );
+    }
+
+    const refTags = (advisoryRelevance.referenceRows ?? []).flatMap((r) => [
+      ...r.mechanicsTags,
+      ...r.genres,
+    ]);
+    const combinedDesired = [
+      ...(advisoryRelevance.desiredTags ?? []),
+      ...(advisoryRelevance.desiredTags && advisoryRelevance.desiredTags.length > 0
+        ? []
+        : refTags),
+    ];
+    const expandedDesired = expandSqlTagSynonyms(combinedDesired);
+    const specificDesired = expandedDesired.filter(
+      (t) => !GENERIC_BROAD_TAGS.has(t)
+    );
+    const requiredTags = (
+      specificDesired.length > 0 ? specificDesired : expandedDesired
+    ).slice(0, 14);
+    const kwTerms = (advisoryRelevance.boostKeywords ?? [])
+      .map((k) => k.trim().toLowerCase())
+      .filter((k) => k.length >= 3)
+      .slice(0, 14);
+
+    const matchBranches: SQL[] = [];
+    if (requiredTags.length > 0) {
+      const reqArr = sql`ARRAY[${sql.join(requiredTags.map((s) => sql`${s}`), sql`, `)}]::text[]`;
+      matchBranches.push(
+        sql`EXISTS (SELECT 1 FROM unnest(${games.genres} || ${games.mechanicsTags} || ${games.keywords}) AS _mt WHERE lower(_mt) = ANY(${reqArr}))`
+      );
+      for (const term of requiredTags.slice(0, 8)) {
+        if (term.length < 4) continue;
+        const likePat = `%${escapeLikePattern(term)}%`;
+        matchBranches.push(
+          sql`lower(coalesce(${games.title}, '') || ' ' || coalesce(${games.oneLineHook}, '') || ' ' || coalesce(left(${games.summary}, 280), '')) LIKE ${likePat} ESCAPE '\\'`
+        );
+      }
+    }
+    for (const kw of kwTerms) {
+      const kwPat = `%${escapeLikePattern(kw)}%`;
+      matchBranches.push(
+        sql`lower(coalesce(${games.title}, '') || ' ' || coalesce(${games.oneLineHook}, '') || ' ' || coalesce(left(${games.summary}, 280), '')) LIKE ${kwPat} ESCAPE '\\'`
+      );
+    }
+    if (matchBranches.length > 0) {
+      conditions.push(or(...matchBranches)!);
+    }
+  }
+
   return and(...conditions)!;
 }
 
@@ -430,7 +559,10 @@ function buildSqlTasteBoostExpression(
   libraryRows: CatalogGameRow[],
   library: LibraryEntry[],
   filters: DiscoverFilters,
-  desiredTags?: string[]
+  desiredTags?: string[],
+  boostKeywords?: string[],
+  avoidTags?: string[],
+  referenceRows: CatalogGameRow[] = []
 ): SQL | null {
   const rowById = new Map(libraryRows.map((r) => [r.id, r]));
   const rowByCanon = new Map(libraryRows.map((r) => [r.canonicalGameId, r]));
@@ -445,9 +577,7 @@ function buildSqlTasteBoostExpression(
     const row = rowById.get(entry.gameId) ?? rowByCanon.get(entry.canonicalGameId);
     if (!row) continue;
 
-    const tags = [...row.mechanicsTags, ...row.genres]
-      .map((t) => t.trim().toLowerCase())
-      .filter(Boolean);
+    const tags = expandSqlTagSynonyms([...row.mechanicsTags, ...row.genres]);
 
     if (entry.status === "loved") {
       if (row.igdbId && Number.isSafeInteger(row.igdbId) && row.igdbId > 0 && row.igdbId <= PG_INT32_MAX) {
@@ -469,22 +599,40 @@ function buildSqlTasteBoostExpression(
     }
   }
 
-  const prefTags = Array.from(lovedTags.size > 0 ? lovedTags : ownedTags).slice(0, 24);
+  for (const refRow of referenceRows) {
+    if (refRow.igdbId && Number.isSafeInteger(refRow.igdbId) && refRow.igdbId > 0 && refRow.igdbId <= PG_INT32_MAX) {
+      lovedIgdbIds.add(refRow.igdbId);
+    }
+    for (const sid of refRow.similarIgdbIds) {
+      if (Number.isSafeInteger(sid) && sid > 0 && sid <= PG_INT32_MAX) {
+        lovedSimilarIgdbIds.add(sid);
+      }
+    }
+    for (const t of expandSqlTagSynonyms([...refRow.mechanicsTags, ...refRow.genres])) {
+      lovedTags.add(t);
+    }
+  }
+
+  const prefTags = Array.from(lovedTags.size > 0 ? lovedTags : ownedTags).slice(0, 28);
   const prefTagSet = new Set(prefTags);
-  const vibeTags = Array.from(
-    new Set(
-      [...(filters.starterVibes ?? []), ...(desiredTags ?? [])]
-        .map((t) => t.trim().toLowerCase())
-        .filter(Boolean)
-    )
-  ).slice(0, 12);
+  const vibeTags = expandSqlTagSynonyms([
+    ...(filters.starterVibes ?? []),
+    ...(desiredTags ?? []),
+  ]).slice(0, 16);
   for (const vt of vibeTags) prefTagSet.add(vt);
 
-  const dislikedTags = Array.from(dislikedRawTags)
+  const dislikedTags = expandSqlTagSynonyms([
+    ...Array.from(dislikedRawTags),
+    ...(avoidTags ?? []),
+  ])
     .filter((t) => !prefTagSet.has(t))
     .slice(0, 16);
   const lovedIds = Array.from(lovedIgdbIds).slice(0, 40);
   const lovedSimilar = Array.from(lovedSimilarIgdbIds).slice(0, 80);
+  const kwList = (boostKeywords ?? [])
+    .map((k) => k.trim().toLowerCase())
+    .filter((k) => k.length >= 3)
+    .slice(0, 16);
 
   const toIntArr = (arr: number[]) =>
     sql`ARRAY[${sql.join(arr.map((n) => sql`${Math.trunc(n)}`), sql`, `)}]::int[]`;
@@ -504,17 +652,24 @@ function buildSqlTasteBoostExpression(
   }
   if (prefTags.length > 0) {
     terms.push(
-      sql`((SELECT LEAST(4, count(*))::real FROM unnest(${games.mechanicsTags} || ${games.genres}) AS _pt WHERE lower(_pt) = ANY(${toTextArr(prefTags)})) * 7.5)`
+      sql`((SELECT LEAST(4, count(*))::real FROM unnest(${games.mechanicsTags} || ${games.genres}) AS _pt WHERE lower(_pt) = ANY(${toTextArr(prefTags)})) * 8.5)`
     );
   }
   if (vibeTags.length > 0) {
     terms.push(
-      sql`((SELECT LEAST(3, count(*))::real FROM unnest(${games.mechanicsTags} || ${games.genres} || ${games.keywords}) AS _vt WHERE lower(_vt) = ANY(${toTextArr(vibeTags)})) * 12.0)`
+      sql`((SELECT LEAST(4, count(*))::real FROM unnest(${games.mechanicsTags} || ${games.genres} || ${games.keywords}) AS _vt WHERE lower(_vt) = ANY(${toTextArr(vibeTags)})) * 13.5)`
     );
+  }
+  if (kwList.length > 0) {
+    const kwCases = kwList.map((kw) => {
+      const kwPat = `%${escapeLikePattern(kw)}%`;
+      return sql`(CASE WHEN lower(coalesce(${games.title}, '') || ' ' || coalesce(${games.oneLineHook}, '') || ' ' || coalesce(left(${games.summary}, 280), '')) LIKE ${kwPat} ESCAPE '\\' THEN 16.0 ELSE 0 END)`;
+    });
+    terms.push(sql`LEAST(48.0, ${sql.join(kwCases, sql` + `)})`);
   }
   if (dislikedTags.length > 0) {
     terms.push(
-      sql`(CASE WHEN EXISTS (SELECT 1 FROM unnest(${games.mechanicsTags}) AS _dt WHERE lower(_dt) = ANY(${toTextArr(dislikedTags)})) THEN -12.0 ELSE 0 END)`
+      sql`(CASE WHEN EXISTS (SELECT 1 FROM unnest(${games.mechanicsTags} || ${games.genres}) AS _dt WHERE lower(_dt) = ANY(${toTextArr(dislikedTags)})) THEN -18.0 ELSE 0 END)`
     );
   }
 
@@ -840,11 +995,16 @@ export async function retrieveColdCandidatesFromSql(params: {
   page: number;
   pageSize: number;
   desiredTags?: string[];
+  avoidTags?: string[];
+  boostKeywords?: string[];
+  referenceTitle?: string | null;
+  requireTasteMatch?: boolean;
   excludeGameIds?: number[];
   excludeCanonicalIds?: string[];
 }): Promise<{
   candidates: GameRecord[];
   libraryGames: GameRecord[];
+  referenceGames: GameRecord[];
   availableGenres: string[];
   totalEligibleSql: number;
   sqlSliceOffset: number;
@@ -858,9 +1018,9 @@ export async function retrieveColdCandidatesFromSql(params: {
     new Set(params.library.map((e) => e.canonicalGameId).filter(Boolean))
   );
 
-  const libraryRows =
+  const [libraryRows, referenceRows] = await Promise.all([
     libIds.length > 0 || libCanonicals.length > 0
-      ? await withTransientDbRetry(() =>
+      ? withTransientDbRetry(() =>
           db
             .select(GAME_CATALOG_PROJECTION)
             .from(games)
@@ -874,7 +1034,11 @@ export async function retrieveColdCandidatesFromSql(params: {
             )
             .limit(350)
         )
-      : [];
+      : Promise.resolve([]),
+    !params.directSearchQuery && params.referenceTitle
+      ? lookupVirtualReferenceRows(params.referenceTitle)
+      : Promise.resolve([]),
+  ]);
 
   const excludeFranchiseIds =
     params.filters.excludeSameFranchise && libraryRows.length > 0
@@ -899,14 +1063,24 @@ export async function retrieveColdCandidatesFromSql(params: {
     params.directSearchQuery,
     params.excludeGameIds,
     params.excludeCanonicalIds,
-    excludeFranchiseIds
+    excludeFranchiseIds,
+    {
+      desiredTags: params.desiredTags,
+      boostKeywords: params.boostKeywords,
+      avoidTags: params.avoidTags,
+      requireTasteMatch: params.requireTasteMatch,
+      referenceRows,
+    }
   );
   const tasteBoostSql = !params.directSearchQuery
     ? buildSqlTasteBoostExpression(
         libraryRows,
         params.library,
         params.filters,
-        params.desiredTags
+        params.desiredTags,
+        params.boostKeywords,
+        params.avoidTags,
+        referenceRows
       )
     : null;
   const orderBy = buildDiscoverSqlOrderBy(
@@ -963,7 +1137,7 @@ export async function retrieveColdCandidatesFromSql(params: {
 
   // Deduplicate combined rows before hydrating offers/publishers
   const byId = new Map<number, CatalogGameRow>();
-  for (const r of [...candidateRows, ...libraryRows]) {
+  for (const r of [...candidateRows, ...libraryRows, ...referenceRows]) {
     if (!byId.has(r.id)) byId.set(r.id, r);
   }
   const allRows = Array.from(byId.values());
@@ -977,10 +1151,14 @@ export async function retrieveColdCandidatesFromSql(params: {
   const libraryGames = libraryRows
     .map((r) => recordById.get(r.id))
     .filter((g): g is GameRecord => Boolean(g));
+  const referenceGames = referenceRows
+    .map((r) => recordById.get(r.id))
+    .filter((g): g is GameRecord => Boolean(g));
 
   return {
     candidates,
     libraryGames,
+    referenceGames,
     availableGenres,
     totalEligibleSql,
     sqlSliceOffset: effectiveSliceOffset,

@@ -10,12 +10,27 @@ import type {
 } from "../types";
 import {
   buildIdfMap,
+  collectWeightedTags,
   cosineSimilarityMaps,
-  normalizeText,
+  normalizeGenreAlias,
   toTfIdfVector,
 } from "./text";
 
-function getModeWeights(mode: DiscoveryMode, coldStart: boolean) {
+function getModeWeights(
+  mode: DiscoveryMode,
+  coldStart: boolean,
+  hasPromptIntent = false
+) {
+  if (hasPromptIntent) {
+    switch (mode) {
+      case "hidden_gems":
+        return { quality: 0.14, taste: 0.52, graph: 0.12, gem: 0.16, deal: 0.06 };
+      case "on_sale":
+        return { quality: 0.14, taste: 0.50, graph: 0.10, gem: 0.06, deal: 0.20 };
+      default:
+        return { quality: 0.16, taste: 0.58, graph: 0.14, gem: 0.06, deal: 0.06 };
+    }
+  }
   if (coldStart) {
     switch (mode) {
       case "top_rated":
@@ -61,6 +76,8 @@ export interface RankOptions {
   filters: DiscoverFilters;
   desiredTags?: string[];
   avoidTags?: string[];
+  boostKeywords?: string[];
+  referenceGames?: GameRecord[];
   topK?: number;
   precomputedIdf?: Map<string, number>;
   getPrecomputedVector?: (g: GameRecord) => Map<string, number>;
@@ -81,6 +98,8 @@ export function rankCandidatesWithMMR(options: RankOptions): {
     filters,
     desiredTags = [],
     avoidTags = [],
+    boostKeywords = [],
+    referenceGames = [],
     topK = 35,
     precomputedIdf,
     getPrecomputedVector,
@@ -135,11 +154,17 @@ export function rankCandidatesWithMMR(options: RankOptions): {
     }
   };
   addAveraged(lovedGames, 1.0);
+  addAveraged(referenceGames, 0.9);
   addAveraged(ownedGames, 0.25);
   addAveraged(dislikedGames, -0.75);
 
+  const refVectors = referenceGames.map((g) => ({
+    title: g.title,
+    vec: getVec(g),
+  }));
+
   for (const vibe of [...(filters.starterVibes ?? []), ...desiredTags]) {
-    const nv = normalizeText(vibe);
+    const nv = normalizeGenreAlias(vibe);
     if (!nv) continue;
     for (const prefix of ["m", "t", "g", "k"]) {
       const key = `${prefix}:${nv}`;
@@ -147,7 +172,7 @@ export function rankCandidatesWithMMR(options: RankOptions): {
     }
   }
   for (const avoid of avoidTags) {
-    const na = normalizeText(avoid);
+    const na = normalizeGenreAlias(avoid);
     if (!na) continue;
     for (const prefix of ["m", "t", "g", "k"]) {
       const key = `${prefix}:${na}`;
@@ -155,13 +180,28 @@ export function rankCandidatesWithMMR(options: RankOptions): {
     }
   }
 
+  const hasPromptIntent =
+    desiredTags.length > 0 ||
+    boostKeywords.length > 0 ||
+    referenceGames.length > 0;
   const coldStart =
     lovedGames.length === 0 &&
-    desiredTags.length === 0 &&
+    !hasPromptIntent &&
     (filters.starterVibes?.length ?? 0) === 0;
-  const weights = getModeWeights(filters.mode, coldStart);
+  const weights = getModeWeights(filters.mode, coldStart, hasPromptIntent);
   const hasTasteVector = userVec.size > 0;
-  const hasPullCandidates = lovedVectors.length > 0 || ownedVectors.length > 0;
+  const hasPullCandidates =
+    lovedVectors.length > 0 || ownedVectors.length > 0 || refVectors.length > 0;
+
+  const desiredPairs = desiredTags
+    .map((t) => ({ raw: t.trim(), norm: normalizeGenreAlias(t) }))
+    .filter((x) => Boolean(x.norm));
+  const avoidNormSet = new Set(
+    avoidTags.map((a) => normalizeGenreAlias(a)).filter(Boolean)
+  );
+  const boostKeywordsLower = boostKeywords
+    .map((k) => k.trim().toLowerCase())
+    .filter(Boolean);
 
   const lovedFranchises = new Set(
     lovedGames
@@ -191,9 +231,63 @@ export function rankCandidatesWithMMR(options: RankOptions): {
       ? cosineSimilarityMaps(userVec, gVec)
       : { score: 0, topOverlap: [] as string[] };
 
-    const tasteMatch = coldStart
+    let matchedPromptTags: string[] = [];
+    let tasteMatch = coldStart
       ? Math.max(0, Math.min(1, (cosSim + 0.2) / 1.2))
       : Math.max(0, Math.min(1, cosSim));
+
+    if (hasPromptIntent) {
+      const candTagSet = new Set<string>();
+      for (const k of collectWeightedTags(g).keys()) {
+        candTagSet.add(k.slice(2));
+      }
+      const hay = `${g.title} ${g.oneLineHook ?? ""} ${g.summary ?? ""}`.toLowerCase();
+
+      let desiredHits = 0;
+      const hitLabels: string[] = [];
+      for (const pair of desiredPairs) {
+        if (candTagSet.has(pair.norm) || hay.includes(pair.raw.toLowerCase())) {
+          desiredHits += 1;
+          hitLabels.push(pair.raw.toLowerCase());
+        }
+      }
+
+      let boostHits = 0;
+      for (const bk of boostKeywordsLower) {
+        if (hay.includes(bk) || candTagSet.has(normalizeGenreAlias(bk))) {
+          boostHits += 1;
+        }
+      }
+
+      let avoidHits = 0;
+      for (const av of avoidNormSet) {
+        if (candTagSet.has(av)) avoidHits += 1;
+      }
+
+      const tagRatio =
+        desiredPairs.length > 0
+          ? Math.min(1, desiredHits / Math.min(3.5, desiredPairs.length))
+          : 0;
+      const kwRatio =
+        boostKeywordsLower.length > 0
+          ? Math.min(1, boostHits / 2.2)
+          : 0;
+      const promptFit =
+        desiredPairs.length > 0 && boostKeywordsLower.length > 0
+          ? Math.min(1, tagRatio * 0.62 + kwRatio * 0.48)
+          : desiredPairs.length > 0
+            ? tagRatio
+            : kwRatio;
+
+      tasteMatch = Math.max(
+        0,
+        Math.min(1, Math.max(0, cosSim) * 0.35 + promptFit * 0.65 - avoidHits * 0.45)
+      );
+      matchedPromptTags = Array.from(new Set([...hitLabels, ...topOverlap])).slice(
+        0,
+        4
+      );
+    }
 
     let graphHits = 0;
     const pulledBy: string[] = [];
@@ -217,6 +311,18 @@ export function rankCandidatesWithMMR(options: RankOptions): {
         }
       }
       if (bestSim >= 0.25 && bestLovedTitle) pulledBy.push(bestLovedTitle);
+    }
+    if (pulledBy.length === 0 && refVectors.length > 0 && gVec) {
+      let bestSim = 0;
+      let bestRefTitle = "";
+      for (const ref of refVectors) {
+        const s = cosineSimilarityMaps(ref.vec, gVec).score;
+        if (s > bestSim) {
+          bestSim = s;
+          bestRefTitle = ref.title;
+        }
+      }
+      if (bestSim >= 0.24 && bestRefTitle) pulledBy.push(bestRefTitle);
     }
     if (pulledBy.length === 0 && ownedVectors.length > 0 && gVec) {
       let bestSim = 0;
@@ -295,7 +401,7 @@ export function rankCandidatesWithMMR(options: RankOptions): {
       dealValue: Number((dealValue * 100).toFixed(1)),
       craftLegitimacy: g.craftLegitimacyScore,
       matchedPulledBy: pulledBy.slice(0, 2),
-      matchedTags: topOverlap,
+      matchedTags: matchedPromptTags.length > 0 ? matchedPromptTags : topOverlap,
     };
 
     scored.push({ game: g, scores });

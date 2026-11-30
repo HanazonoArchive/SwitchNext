@@ -204,14 +204,26 @@ export function CatalogResultsView({
                 <div>
                   <h2 className="text-[15px] font-semibold tracking-tight text-[#edeff2]">
                     {trimmedPrompt
-                      ? `Search Results for "${trimmedPrompt}" (${rangeStart}–${rangeEnd} of ${browseTotalCount})`
+                      ? data.meta.plannedOverrides &&
+                        Boolean(
+                          (data.meta.plannedOverrides as { requireTasteMatch?: boolean })
+                            .requireTasteMatch
+                        )
+                        ? `Recommended for "${trimmedPrompt}" (${rangeStart}–${rangeEnd} of ${browseTotalCount})`
+                        : `Search Results for "${trimmedPrompt}" (${rangeStart}–${rangeEnd} of ${browseTotalCount})`
                       : mode === "all"
                         ? `All Games (${rangeStart}–${rangeEnd} of ${browseTotalCount})`
                         : `Matching Games (${rangeStart}–${rangeEnd} of ${browseTotalCount})`}
                   </h2>
                   <p className="text-xs text-[#68707d]">
                     {trimmedPrompt
-                      ? "Matched across titles, keywords, genres, acronyms, and eShop/game IDs"
+                      ? data.meta.plannedOverrides &&
+                        Boolean(
+                          (data.meta.plannedOverrides as { requireTasteMatch?: boolean })
+                            .requireTasteMatch
+                        )
+                        ? "Matched across gameplay style, genres, and similar game archetypes"
+                        : "Matched across titles, keywords, genres, acronyms, and eShop/game IDs"
                       : mode === "all"
                         ? "Browsing the full catalog from Neon Postgres, 48 titles per page"
                         : `Sorted page ${currentPage} of ${totalPages} across all matched games`}

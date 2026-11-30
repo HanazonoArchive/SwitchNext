@@ -13,6 +13,7 @@ export interface CardViewModel {
   isJpImport: boolean;
   signalText: string;
   tasteMatchBadge: string | null;
+  tasteMatchStyle: RatingVisualStyle | null;
   tasteTags: string[];
   personalizedFitNote: string | null;
   caveatText: string | null;
@@ -161,15 +162,14 @@ export function buildCardViewModel(params: {
   const tasteTags = isPersonalized
     ? sanitizeEnglishTags(scores.matchedTags).slice(0, 2)
     : [];
-  const tasteMatchBadge = !isPersonalized
-    ? null
-    : scores.matchedPulledBy.length > 0 && fitPct >= 30
-      ? `${fitPct}% · Like ${scores.matchedPulledBy[0]}`
-      : tasteTags.length > 0 && fitPct >= 30
-        ? `${fitPct}% · ${tasteTags[0]}`
-        : fitPct >= 52
-          ? `${fitPct}% Match`
-          : null;
+  const showTasteBadge =
+    isPersonalized &&
+    fitPct >= 30 &&
+    (scores.matchedPulledBy.length > 0 ||
+      tasteTags.length > 0 ||
+      fitPct >= 52);
+  const tasteMatchBadge = showTasteBadge ? `${fitPct}% Match` : null;
+  const tasteMatchStyle = showTasteBadge ? getRatingStyle(fitPct) : null;
 
   return {
     priceLabel: price.label,
@@ -181,6 +181,7 @@ export function buildCardViewModel(params: {
     isJpImport,
     signalText,
     tasteMatchBadge,
+    tasteMatchStyle,
     tasteTags,
     personalizedFitNote,
     caveatText,

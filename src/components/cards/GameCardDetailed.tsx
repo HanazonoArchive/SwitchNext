@@ -43,6 +43,15 @@ export function GameCardDetailed({
               isJpImport={vm.isJpImport}
             />
           </div>
+          {vm.tasteMatchBadge && vm.tasteMatchStyle && (
+            <div className="absolute bottom-2 left-2">
+              <span
+                className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold tracking-tight tabular-nums bg-[#0e1014]/90 border border-[#323947] rounded ${vm.tasteMatchStyle.textClass}`}
+              >
+                {vm.tasteMatchBadge}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="bg-[#0e1014] border border-[#252a34] rounded px-2.5 py-2 space-y-1.5 font-mono tabular-nums">
@@ -102,13 +111,8 @@ export function GameCardDetailed({
             </p>
           )}
 
-          {(vm.tasteMatchBadge || vm.detailedTags.length > 0) && (
+          {vm.detailedTags.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {vm.tasteMatchBadge && (
-                <span className="px-2 py-0.5 text-[10.5px] font-mono font-medium rounded bg-[#e84a43]/12 text-[#f08b86] border border-[#e84a43]/30">
-                  {vm.tasteMatchBadge}
-                </span>
-              )}
               {vm.detailedTags.slice(0, 5).map((tag) => (
                 <span
                   key={tag}

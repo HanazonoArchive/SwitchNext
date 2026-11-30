@@ -78,7 +78,7 @@ export function AppHeader({
             maxLength={240}
             value={promptDraft}
             onChange={(e) => onPromptDraftChange(e.target.value)}
-            placeholder="Search title, ID, acronym (BOTW), keywords, or ask... (⌘K)"
+            placeholder="Search games or ask what to play..."
             className="w-full h-9 pl-9 pr-8 text-xs rounded bg-[#15181e] border border-[#252a34] text-[#edeff2] placeholder:text-[#68707d] focus:outline-none focus:border-[#c94a43] transition-colors"
           />
           {(promptDraft || activePrompt) && (

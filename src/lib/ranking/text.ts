@@ -28,12 +28,12 @@ const STOPWORDS = new Set([
 ]);
 
 const MECHANIC_PATTERNS: Array<[RegExp, string]> = [
-  [/open[\s-]*world/, "open world"],
+  [/open[\s-]*world|vast world|seamless world/, "open world"],
   [
     /\brhythm(?:\s+game|\s+action)?\b|\bmusic\s+game\b|\bvocaloid\b|\btracklist\b|\bchoreograph/,
     "rhythm",
   ],
-  [/\bexploration\b|\bexplore\b/, "exploration"],
+  [/\bexplor(?:ation|e|ing)\b/, "exploration"],
   [/\bcraft(?:ing)?\b|\bbuild(?:ing)?\b|\bcamper van\b/, "crafting"],
   [/\bsurvival\b|\bsurvive\b/, "survival"],
   [/\bmetroidvania\b|\binterconnected\b/, "metroidvania"],
@@ -47,10 +47,13 @@ const MECHANIC_PATTERNS: Array<[RegExp, string]> = [
   [/\bpuzzle/, "puzzle"],
   [/\bco-op\b|\bmultiplayer\b/, "co-op"],
   [/\bsandbox\b/, "sandbox"],
-  [/\bvisual novel\b/, "visual novel"],
+  [/\bvisual novel\b|\bstory rich\b|\bnarrative\b/, "visual novel"],
   [/\bsouls-?like\b|\bchallenging combat\b|\bparry\b/, "parry combat"],
   [/\bhorror\b|\bsurvival horror\b/, "horror"],
-  [/\bspace\b|\bgalaxy\b|\bplanet/, "sci-fi"],
+  [/\bspace\b|\bgalaxy\b|\bplanet|\bsci[\s-]*fi\b/, "sci-fi"],
+  [/action[\s-]*(?:rpg|role[\s-]*playing)|real-time combat/, "action rpg"],
+  [/\banime\b|\bcel[\s-]*shad|\bjrpg\b/, "anime"],
+  [/\bfantasy\b|\bmytholog|\bmagical kingdom/, "fantasy"],
 ];
 
 export function normalizeText(input: string): string {
@@ -151,30 +154,44 @@ export function extractMechanicsFromText(
   const out: string[] = [];
   for (const [rx, label] of MECHANIC_PATTERNS) {
     if (rx.test(haystack)) out.push(label);
-    if (out.length >= 6) break;
+    if (out.length >= 10) break;
   }
   return out;
 }
 
+export function normalizeGenreAlias(rawGenre: string): string {
+  const norm = normalizeText(rawGenre);
+  if (norm === "role playing" || norm === "role playing rpg") return "rpg";
+  return norm;
+}
+
 export function collectWeightedTags(game: GameRecord): Map<string, number> {
   const weights = new Map<string, number>();
-  const add = (list: string[], w: number, prefix: string) => {
+  const add = (
+    list: string[],
+    w: number,
+    prefix: string,
+    normalizer: (raw: string) => string = normalizeText
+  ) => {
     for (const raw of list) {
-      const k = `${prefix}:${normalizeText(raw)}`;
+      const k = `${prefix}:${normalizer(raw)}`;
       if (!k.endsWith(":")) {
         weights.set(k, Math.max(weights.get(k) ?? 0, w));
       }
     }
   };
-  const implicitMechanics =
-    game.mechanicsTags.length > 0
-      ? game.mechanicsTags
-      : extractMechanicsFromText(game.title, game.summary ?? game.oneLineHook);
-  add(implicitMechanics, 1.5, "m");
+  const implicitMechanics = extractMechanicsFromText(
+    game.title,
+    `${game.oneLineHook ?? ""} ${game.summary ?? ""}`
+  );
+  const mergedMechanics = Array.from(
+    new Set([...game.mechanicsTags, ...implicitMechanics])
+  );
+  add(mergedMechanics, 1.5, "m");
   add(game.themes, 1.25, "t");
-  add(game.genres, 1.0, "g");
+  add(game.genres, 1.0, "g", normalizeGenreAlias);
   add(game.perspectives, 0.9, "p");
-  add(game.keywords, 0.75, "k");
+  add(game.keywords, 0.75, "k", normalizeGenreAlias);
   return weights;
 }
 

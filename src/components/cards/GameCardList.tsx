@@ -35,8 +35,10 @@ export function GameCardList({
             libraryStatus={libraryStatus}
             isJpImport={vm.isJpImport}
           />
-          {vm.tasteMatchBadge && (
-            <span className="px-1.5 py-0.5 text-[10px] font-mono font-medium rounded bg-[#e84a43]/12 text-[#f08b86] border border-[#e84a43]/30 truncate max-w-[220px]">
+          {vm.tasteMatchBadge && vm.tasteMatchStyle && (
+            <span
+              className={`px-1.5 py-0.5 text-[10.5px] font-mono font-semibold tabular-nums bg-[#0e1014]/90 border border-[#252a34] rounded shrink-0 ${vm.tasteMatchStyle.textClass}`}
+            >
               {vm.tasteMatchBadge}
             </span>
           )}
