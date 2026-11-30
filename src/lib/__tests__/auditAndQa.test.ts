@@ -7,7 +7,11 @@ import { DiscoverRequestSchema } from "@/app/api/discover/schema";
 import { buildCardViewModel } from "@/components/cards/gameCardUtils";
 import { applyDeterministicFilters } from "@/lib/catalog/filters";
 import { DEFAULT_USD_FX_RATES } from "@/lib/currency";
-import { buildFallbackShelves, buildShelfHeadings } from "@/lib/ai/fallbackShelves";
+import {
+  buildFallbackShelves,
+  buildShelfHeadings,
+  MIN_PERSONALIZED_TASTE_MATCH,
+} from "@/lib/ai/fallbackShelves";
 import { fallbackPlanQuery } from "@/lib/ai/queryPlanner";
 import { createMemoryLruCache } from "@/lib/cache";
 import { formatJpListingCaveat, isGenuineJpExclusive } from "@/lib/jpImport";
@@ -552,6 +556,64 @@ describe("White-Box, Black-Box & Non-Functional QA Suite", () => {
           userCount: 120,
         })
       ).toContain("4,500 monthly Wikipedia readers");
+    });
+
+    it("excludes zero-taste-match candidates from personalized anchor shelves and renames sparse shelves", () => {
+      const botw = catalog.find((g) => g.slug === "breath-of-the-wild")!;
+      const library = [
+        {
+          gameId: botw.id,
+          canonicalGameId: botw.canonicalGameId,
+          title: botw.title,
+          status: "loved" as const,
+        },
+      ];
+      const baseScores = {
+        composite: 80,
+        quality: 85,
+        graphMatch: 0,
+        hiddenGem: 0.5,
+        dealValue: 40,
+        craftLegitimacy: 80,
+        matchedPulledBy: [botw.title],
+        matchedTags: ["adventure"],
+      };
+
+      const zeroTasteGame = { ...catalog[5], id: 999888 };
+      const rankedWithOneZeroMatch = [
+        {
+          game: zeroTasteGame,
+          scores: { ...baseScores, composite: 88, tasteMatch: 0, matchedPulledBy: [], matchedTags: [] },
+        },
+        {
+          game: catalog[1],
+          scores: { ...baseScores, tasteMatch: MIN_PERSONALIZED_TASTE_MATCH + 40 },
+        },
+      ];
+
+      const shelves = buildFallbackShelves(
+        rankedWithOneZeroMatch,
+        DEFAULT_FILTERS,
+        library
+      );
+      expect(shelves[0]?.name).toContain("Because You Loved");
+      expect(shelves[0]?.picks.some((p) => p.game.id === zeroTasteGame.id)).toBe(false);
+
+      // When fewer than minimum personalized items qualify in a larger catalog, rename shelf honestly
+      const sparsePool = [
+        { game: catalog[1], scores: { ...baseScores, tasteMatch: 65 } },
+        ...catalog.slice(2, 16).map((game) => ({
+          game,
+          scores: { ...baseScores, tasteMatch: 0, matchedPulledBy: [], matchedTags: [] },
+        })),
+      ];
+      const fallbackNonPersonalized = buildFallbackShelves(
+        sparsePool,
+        DEFAULT_FILTERS,
+        library
+      );
+      expect(fallbackNonPersonalized[0]?.name).toBe("Top Picks Across Switch");
+      expect(fallbackNonPersonalized[0]?.name).not.toContain("Because You Loved");
     });
   });
 });

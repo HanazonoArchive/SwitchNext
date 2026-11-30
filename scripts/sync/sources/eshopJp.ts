@@ -1,3 +1,4 @@
+import { sanitizeEnglishTags } from "../../../src/lib/tags";
 import { getReleaseYearCeiling } from "../dateBounds";
 import {
   convertToUsd,
@@ -21,6 +22,8 @@ export interface JpSearchItem {
   hard?: string;
   sform?: string;
   sctg?: string;
+  genre?: string[] | string | null;
+  tag_name?: string[] | string | null;
   maker?: string;
   price?: number | null;
   current_price?: number | null;
@@ -97,6 +100,25 @@ function parseStoreJpLanguagesHtml(html: string): string[] {
   return out;
 }
 
+/**
+ * Maps Japanese eShop `genre` and `tag_name` fields into canonical English genre
+ * tags via `sanitizeEnglishTags` so JP listings contribute a non-empty taste vector.
+ */
+export function mapJpGenresToEnglish(
+  genre?: string[] | string | null,
+  tagName?: string[] | string | null
+): string[] {
+  const splitValues = (raw?: string[] | string | null): string[] => {
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === "string") return raw.split(/[,、]/);
+    return [];
+  };
+  return sanitizeEnglishTags([
+    ...splitValues(genre),
+    ...splitValues(tagName),
+  ]).slice(0, 6);
+}
+
 function convertJpRow(r: JpSearchItem, fx: FxRates): NormalizedEshopItem {
   const reg = typeof r.price === "number" ? r.price : null;
   const curr = typeof r.current_price === "number" ? r.current_price : null;
@@ -126,7 +148,7 @@ function convertJpRow(r: JpSearchItem, fx: FxRates): NormalizedEshopItem {
     productCodeCore: extractProductCodeCore(r.icode),
     applicationId: null,
     publisher: r.maker ?? null,
-    genres: [],
+    genres: mapJpGenresToEnglish(r.genre, r.tag_name),
     supportedLanguages: langs,
     supportsEnglish: langs.some((l) => isEnglishLangTag(l)),
     hasDemo: false,

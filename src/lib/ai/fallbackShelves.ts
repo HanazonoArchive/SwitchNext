@@ -100,6 +100,8 @@ export function toCuratedPick(
 }
 
 export const MAX_SHELF_PICKS = 40;
+export const MIN_PERSONALIZED_TASTE_MATCH = 15;
+export const MIN_PERSONALIZED_SHELF_ITEMS = 2;
 
 /**
  * Scales per-shelf carousel size up to 40 games on rich catalog results while reserving
@@ -197,34 +199,47 @@ export function buildShelfHeadings(
   const activeVibes = (filters.starterVibes ?? [])
     .map((v) => v.trim())
     .filter(Boolean);
-  const isPersonalized = Boolean(anchor) || activeVibes.length > 0;
+  const hasTasteIntent = Boolean(anchor) || activeVibes.length > 0;
+  const targetPerShelf = getTargetShelfSize(ranked.length);
+  const minRequiredPersonalized = Math.min(
+    targetPerShelf,
+    MIN_PERSONALIZED_SHELF_ITEMS
+  );
+  const personalizedPool = hasTasteIntent
+    ? ranked.filter((r) => r.scores.tasteMatch >= MIN_PERSONALIZED_TASTE_MATCH)
+    : [];
+  const isPersonalized =
+    hasTasteIntent &&
+    personalizedPool.length >= Math.max(1, minRequiredPersonalized);
   const formattedVibes = activeVibes.slice(0, 2).map(formatTagHeading).join(" & ");
   const topMatchedTag = isPersonalized
-    ? findTopRecurringMatchedTag(ranked, activeVibes)
+    ? findTopRecurringMatchedTag(personalizedPool, activeVibes)
     : null;
 
-  const primary = anchor
-    ? {
-        name:
-          anchor.kind === "loved"
-            ? `Because You Loved ${anchor.title}`
-            : `Matches From Your Library: ${anchor.title}`,
-        subtitle:
-          activeVibes.length > 0
-            ? `Tuned to ${anchor.title} and your ${formattedVibes} mood`
-            : anchor.kind === "loved"
-              ? "Games sharing mechanics, pacing, and DNA with your favorites"
-              : "Games sharing genres and mechanics with what you already play",
-      }
-    : activeVibes.length > 0
+  const primary =
+    isPersonalized && anchor
       ? {
-          name: `Matched to Your Mood: ${formattedVibes}`,
-          subtitle: "Ranked Switch recommendations calibrated to your active vibe filters",
+          name:
+            anchor.kind === "loved"
+              ? `Because You Loved ${anchor.title}`
+              : `Matches From Your Library: ${anchor.title}`,
+          subtitle:
+            activeVibes.length > 0
+              ? `Tuned to ${anchor.title} and your ${formattedVibes} mood`
+              : anchor.kind === "loved"
+                ? "Games sharing mechanics, pacing, and DNA with your favorites"
+                : "Games sharing genres and mechanics with what you already play",
         }
-      : {
-          name: "Top Picks Across Switch",
-          subtitle: "Highest-scoring verified standouts matching your current setup",
-        };
+      : isPersonalized && activeVibes.length > 0
+        ? {
+            name: `Matched to Your Mood: ${formattedVibes}`,
+            subtitle:
+              "Ranked Switch recommendations calibrated to your active vibe filters",
+          }
+        : {
+            name: "Top Picks Across Switch",
+            subtitle: "Highest-scoring verified standouts matching your current setup",
+          };
 
   const gems = isPersonalized
     ? {
@@ -241,11 +256,13 @@ export function buildShelfHeadings(
   const alternatives = isPersonalized
     ? {
         name: "More Matches & Value Picks",
-        subtitle: "Additional personalized picks balancing demos, playtime, and USD price",
+        subtitle:
+          "Additional personalized picks balancing demos, playtime, and USD price",
       }
     : {
         name: "Strong Alternatives & Value",
-        subtitle: "Diverse picks balancing demo availability, playtime, and USD price",
+        subtitle:
+          "Diverse picks balancing demo availability, playtime, and USD price",
       };
 
   return { primary, gems, alternatives };
@@ -260,6 +277,9 @@ export function buildFallbackShelves(
   const targetPerShelf = getTargetShelfSize(ranked.length);
   const modeHighlight = getModeHighlight(filters);
   const headings = buildShelfHeadings(ranked, filters, library);
+  const hasPersonalizedPrimary =
+    headings.primary.name !== "Top Picks Across Switch";
+
   const pickItem = (item: RankedGame, shelfName: string) => {
     usedIds.add(item.game.id);
     return toCuratedPick(item, shelfName, modeHighlight);
@@ -267,7 +287,10 @@ export function buildFallbackShelves(
 
   const shelves: DiscoverResponse["shelves"] = [];
 
-  const primary = ranked.slice(0, targetPerShelf);
+  const primaryPool = hasPersonalizedPrimary
+    ? ranked.filter((r) => r.scores.tasteMatch >= MIN_PERSONALIZED_TASTE_MATCH)
+    : ranked;
+  const primary = primaryPool.slice(0, targetPerShelf);
   if (primary.length > 0) {
     shelves.push({
       name: headings.primary.name,
@@ -277,7 +300,13 @@ export function buildFallbackShelves(
   }
 
   const gemCandidates = ranked
-    .filter((r) => !usedIds.has(r.game.id) && r.game.hiddenGemScore >= 0.25)
+    .filter(
+      (r) =>
+        !usedIds.has(r.game.id) &&
+        r.game.hiddenGemScore >= 0.25 &&
+        (!hasPersonalizedPrimary ||
+          r.scores.tasteMatch >= MIN_PERSONALIZED_TASTE_MATCH)
+    )
     .sort((a, b) => b.game.hiddenGemScore - a.game.hiddenGemScore)
     .slice(0, targetPerShelf);
 
@@ -294,10 +323,19 @@ export function buildFallbackShelves(
     .slice(0, targetPerShelf);
 
   if (dealOrImport.length > 0) {
+    const altIncludesNonMatches =
+      hasPersonalizedPrimary &&
+      dealOrImport.some((r) => r.scores.tasteMatch < MIN_PERSONALIZED_TASTE_MATCH);
+    const altTitle = altIncludesNonMatches
+      ? "Strong Alternatives & Value"
+      : headings.alternatives.name;
+    const altSubtitle = altIncludesNonMatches
+      ? "Additional notable picks outside your direct taste match threshold"
+      : headings.alternatives.subtitle;
     shelves.push({
-      name: headings.alternatives.name,
-      subtitle: headings.alternatives.subtitle,
-      picks: dealOrImport.map((p) => pickItem(p, headings.alternatives.name)),
+      name: altTitle,
+      subtitle: altSubtitle,
+      picks: dealOrImport.map((p) => pickItem(p, altTitle)),
     });
   }
 

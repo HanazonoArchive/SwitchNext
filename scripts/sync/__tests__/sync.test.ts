@@ -5,6 +5,7 @@ import { computeStaleGameIds, isHealthyFullSyncRun } from "../dbUpsert";
 import { mergeRawSources, scoreMergedCandidates } from "../enrichAndScore";
 import { convertToUsd, extractProductCodeCore } from "../sources/eshop";
 import { buildEuRecentSolrFq } from "../sources/eshopEu";
+import { mapJpGenresToEnglish } from "../sources/eshopJp";
 import { parseWikipediaTemplates } from "../sources/wiki";
 
 describe("Ingestion, Deduplication & Anti-Slop Sync Tests", () => {
@@ -431,5 +432,14 @@ describe("Ingestion, Deduplication & Anti-Slop Sync Tests", () => {
         previousRegionCounts: previous,
       })
     ).toEqual([]);
+  });
+
+  it("maps Japanese eShop genres to English tags and drops untranslated noise labels", () => {
+    expect(
+      mapJpGenresToEnglish(
+        ["パズル", "ロールプレイング", "その他"],
+        ["ドット絵", "落下に注意"]
+      )
+    ).toEqual(["Puzzle", "Role-Playing", "Pixel Graphics"]);
   });
 });
