@@ -448,7 +448,8 @@ export async function upsertSyncedCatalogToDb(params: {
         notLike(discoverCache.cacheKey, "plan:%"),
         notLike(discoverCache.cacheKey, "tr:%"),
         notLike(discoverCache.cacheKey, "dlc:%"),
-        notLike(discoverCache.cacheKey, "fx:%")
+        notLike(discoverCache.cacheKey, "fx:%"),
+        notLike(discoverCache.cacheKey, "cap:%")
       )
     );
 
