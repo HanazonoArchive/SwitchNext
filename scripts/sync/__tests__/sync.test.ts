@@ -5,7 +5,12 @@ import { computeStaleGameIds, isHealthyFullSyncRun } from "../dbUpsert";
 import { mergeRawSources, scoreMergedCandidates } from "../enrichAndScore";
 import { convertToUsd, extractProductCodeCore } from "../sources/eshop";
 import { buildEuRecentSolrFq } from "../sources/eshopEu";
-import { mapJpGenresToEnglish } from "../sources/eshopJp";
+import {
+  convertJpRow,
+  JP_HARDWARE_SWITCH1,
+  JP_HARDWARE_SWITCH2,
+  mapJpGenresToEnglish,
+} from "../sources/eshopJp";
 import { compareUsCatalogGames } from "../sources/eshopUs";
 import { parseWikipediaTemplates } from "../sources/wiki";
 
@@ -471,5 +476,50 @@ describe("Ingestion, Deduplication & Anti-Slop Sync Tests", () => {
       "Zeta Full Game",
       "Alpha Budget",
     ]);
+  });
+
+  it("extracts both Switch 1 (HAC) and Switch 2 (BEE) product codes and flags 05_BEE JP rows as Switch 2", () => {
+    expect(extractProductCodeCore("HACPACPGA")).toBe("ACPG");
+    expect(extractProductCodeCore("HAC-P-AURQA")).toBe("AURQ");
+    expect(extractProductCodeCore("BEEYAAVBA")).toBe("AAVB");
+    expect(extractProductCodeCore("BEE-P-AB95A")).toBe("AB95");
+
+    const fx = { USD: 1, EUR: 0.92, GBP: 0.79, JPY: 150 };
+    const sw2Item = convertJpRow(
+      {
+        id: "70010000123954",
+        nsuid: "70010000123954",
+        title: "Switch 2 Exclusive Test",
+        icode: "AB95A",
+        hard: JP_HARDWARE_SWITCH2,
+        sform: "BEE_DOWNLOADABLE",
+        sdate: "2026.11.01",
+        price: 7900,
+        current_price: 7900,
+        lang: ["ja"],
+      },
+      fx
+    );
+    expect(sw2Item.isSwitch2).toBe(true);
+    expect(sw2Item.productCodeCore).toBe("AB95");
+
+    const sw1Item = convertJpRow(
+      {
+        id: "70010000123955",
+        nsuid: "70010000123955",
+        title: "Switch 1 Test",
+        icode: "BWMRA",
+        hard: JP_HARDWARE_SWITCH1,
+        sform: "PKG",
+        sdate: "2026.11.01",
+        price: 3900,
+        current_price: 3900,
+        lang: ["ja", "en_US"],
+      },
+      fx
+    );
+    expect(sw1Item.isSwitch2).toBe(false);
+    expect(sw1Item.hasPhysical).toBe(true);
+    expect(sw1Item.productCodeCore).toBe("BWMR");
   });
 });

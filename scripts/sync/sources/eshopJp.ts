@@ -119,7 +119,10 @@ export function mapJpGenresToEnglish(
   ]).slice(0, 6);
 }
 
-function convertJpRow(r: JpSearchItem, fx: FxRates): NormalizedEshopItem {
+export const JP_HARDWARE_SWITCH1 = "1_HAC";
+export const JP_HARDWARE_SWITCH2 = "05_BEE";
+
+export function convertJpRow(r: JpSearchItem, fx: FxRates): NormalizedEshopItem {
   const reg = typeof r.price === "number" ? r.price : null;
   const curr = typeof r.current_price === "number" ? r.current_price : null;
   const onSale =
@@ -138,6 +141,7 @@ function convertJpRow(r: JpSearchItem, fx: FxRates): NormalizedEshopItem {
     parsedYear && parsedYear >= 1980 && parsedYear <= releaseYearCeiling
       ? parsedYear
       : null;
+  const isSwitch2Hardware = r.hard === JP_HARDWARE_SWITCH2;
 
   return {
     region: "JP",
@@ -152,11 +156,11 @@ function convertJpRow(r: JpSearchItem, fx: FxRates): NormalizedEshopItem {
     supportedLanguages: langs,
     supportsEnglish: langs.some((l) => isEnglishLangTag(l)),
     hasDemo: false,
-    hasPhysical: r.sform === "PKG" || r.sform === "DL_PKG",
+    hasPhysical: Boolean(r.sform && r.sform.includes("PKG")),
     digitalVersion: true,
     isDelisted: r.ssitu === "not_for_sale",
     isDlc: false,
-    isSwitch2: false,
+    isSwitch2: isSwitch2Hardware,
     hasSwitch2Upgrade: (r.upgrade ?? 0) > 0,
     ns2CompatibilityCode: null,
     releaseYear,
@@ -185,12 +189,16 @@ export async function fetchJpEshopCatalog(
   const pageSize = 100;
 
   try {
-    const fetchSort = async (sortParam: string, maxItems: number) => {
+    const fetchSort = async (
+      optHard: string,
+      sortParam: string,
+      maxItems: number
+    ) => {
       const maxPages = Math.ceil(maxItems / pageSize);
       for (let page = 1; page <= maxPages; page++) {
-        const url = `https://search.nintendo.jp/nintendo_soft/search.json?opt_hard%5B%5D=1_HAC&limit=${pageSize}&page=${page}&sort=${encodeURIComponent(
-          sortParam
-        )}`;
+        const url = `https://search.nintendo.jp/nintendo_soft/search.json?opt_hard%5B%5D=${encodeURIComponent(
+          optHard
+        )}&limit=${pageSize}&page=${page}&sort=${encodeURIComponent(sortParam)}`;
         const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
         if (!res.ok) break;
         const json = (await res.json()) as {
@@ -219,9 +227,12 @@ export async function fetchJpEshopCatalog(
 
     const scoreCap = Math.min(limit, 600);
     const recentCap = Math.min(Math.max(300, Math.floor(limit * 0.4)), 500);
+    const sw2Cap = Math.min(limit, 400);
     await Promise.all([
-      fetchSort("score desc", scoreCap),
-      fetchSort("sdate desc", recentCap),
+      fetchSort(JP_HARDWARE_SWITCH1, "score desc", scoreCap),
+      fetchSort(JP_HARDWARE_SWITCH1, "sdate desc", recentCap),
+      fetchSort(JP_HARDWARE_SWITCH2, "score desc", sw2Cap),
+      fetchSort(JP_HARDWARE_SWITCH2, "sdate desc", Math.min(sw2Cap, 300)),
     ]);
 
     const missingLangItems = items.filter(

@@ -77,7 +77,7 @@ export function convertToUsd(
  */
 export function extractProductCodeCore(code: string | null | undefined): string | null {
   if (!code) return null;
-  const clean = code.trim().toUpperCase();
+  const clean = code.trim().toUpperCase().replace(/-/g, "");
   const hacOrBeeMatch = clean.match(/(?:HAC|BEE)[A-Z]?([A-Z0-9]{4})/);
   if (hacOrBeeMatch) return hacOrBeeMatch[1];
   if (/^[A-Z0-9]{4,6}$/.test(clean)) return clean.slice(0, 4);
