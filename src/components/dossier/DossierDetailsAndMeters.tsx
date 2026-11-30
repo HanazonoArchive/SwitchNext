@@ -5,6 +5,7 @@ import type { GameRecord, ScoreBreakdown } from "@/lib/types";
 import {
   formatConsoleLabel,
   formatHiddenGemHint,
+  formatPerfLabel,
   formatTag,
   formatTrackRecordHint,
 } from "./dossierFormatters";
@@ -23,10 +24,10 @@ function MeterRow({
     value === null ? null : Math.max(0, Math.min(100, Math.round(value)));
   const ratingStyle = clamped === null ? null : getRatingStyle(clamped);
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-baseline justify-between text-[13px]">
-        <span className="text-[#c5ccd6]">{label}</span>
-        <span className="font-mono tabular-nums text-xs">
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-[#9ba3b0]">{label}</span>
+        <span className="font-mono tabular-nums">
           {clamped === null || ratingStyle === null ? (
             <span className="text-[#68707d]">—</span>
           ) : (
@@ -39,11 +40,11 @@ function MeterRow({
           )}
         </span>
       </div>
-      <div className="h-1 w-full bg-[#1c2028] rounded-full overflow-hidden">
+      <div className="h-1.5 w-full bg-[#0e1014] rounded-sm overflow-hidden border border-[#252a34]">
         {clamped !== null && ratingStyle !== null && (
           <div
             data-meter-width={`${clamped}%`}
-            className={`dossier-meter-fill h-full rounded-full ${ratingStyle.barClass}`}
+            className={`dossier-meter-fill h-full ${ratingStyle.barClass}`}
             style={{ width: `${clamped}%` }}
           />
         )}
@@ -53,50 +54,76 @@ function MeterRow({
   );
 }
 
-/** The handful of facts people check before buying, shown as a quiet row. */
-export function DossierKeyFacts({ game }: { game: GameRecord }) {
-  const facts: Array<{ label: string; value: string; muted?: boolean }> = [
-    {
-      label: "Main story",
-      value: game.hltbMainH ? `${game.hltbMainH}h` : "Unknown",
-      muted: !game.hltbMainH,
-    },
-    {
-      label: "Players",
-      value:
-        game.gameModes.length > 0 ? game.gameModes.join(", ") : "Single player",
-    },
-    {
-      label: "English",
-      value: game.supportsEnglish ? "Supported" : "Not supported",
-      muted: !game.supportsEnglish,
-    },
-    { label: "Runs on", value: formatConsoleLabel(game.targetConsole) },
-  ];
-  if (game.hltbCompH) {
-    facts.splice(1, 0, { label: "100% completion", value: `${game.hltbCompH}h` });
-  }
-
+/** Compact SwitchNext key-value details table inside a bordered card. */
+export function DossierDetailsTable({ game }: { game: GameRecord }) {
   return (
-    <dl className="grid grid-cols-2 sm:flex sm:flex-wrap gap-x-12 gap-y-4">
-      {facts.map((f) => (
-        <div key={f.label} className="min-w-0">
-          <dt className="text-[11px] font-mono text-[#68707d]">{f.label}</dt>
-          <dd
-            className={`mt-0.5 text-sm truncate ${
-              f.muted ? "text-[#68707d]" : "text-[#edeff2]"
-            }`}
-            title={f.value}
-          >
-            {f.value}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div className="space-y-2">
+      <SectionLabel>Game Details</SectionLabel>
+      <div className="border border-[#252a34] rounded overflow-hidden text-xs">
+        <table className="w-full text-left">
+          <tbody className="divide-y divide-[#252a34] bg-[#0e1014]">
+            <tr>
+              <th className="py-2 px-3 w-40 font-mono text-[11px] font-normal text-[#68707d]">
+                English Supported
+              </th>
+              <td className="py-2 px-3 text-[#edeff2]">
+                {game.supportsEnglish ? "Yes" : "No"}
+              </td>
+            </tr>
+            <tr>
+              <th className="py-2 px-3 w-40 font-mono text-[11px] font-normal text-[#68707d]">
+                Main Playtime
+              </th>
+              <td className="py-2 px-3 font-mono tabular-nums text-[#edeff2]">
+                {game.hltbMainH ? `${game.hltbMainH}h` : "Not recorded"}
+              </td>
+            </tr>
+            <tr>
+              <th className="py-2 px-3 w-40 font-mono text-[11px] font-normal text-[#68707d]">
+                Completionist Time
+              </th>
+              <td className="py-2 px-3 font-mono tabular-nums text-[#9ba3b0]">
+                {game.hltbCompH ? `${game.hltbCompH}h` : "Not recorded"}
+              </td>
+            </tr>
+            <tr>
+              <th className="py-2 px-3 w-40 font-mono text-[11px] font-normal text-[#68707d]">
+                Compatibility
+              </th>
+              <td className="py-2 px-3 text-[#9ba3b0]">
+                {formatConsoleLabel(game.targetConsole)}
+              </td>
+            </tr>
+            <tr>
+              <th className="py-2 px-3 w-40 font-mono text-[11px] font-normal text-[#68707d]">
+                Performance
+              </th>
+              <td className="py-2 px-3 text-[#9ba3b0]">
+                {formatPerfLabel(game.switchPerfTier)}
+              </td>
+            </tr>
+            <tr>
+              <th className="py-2 px-3 w-40 font-mono text-[11px] font-normal text-[#68707d]">
+                Play Modes
+              </th>
+              <td className="py-2 px-3 text-[#9ba3b0]">
+                {game.gameModes.length > 0
+                  ? game.gameModes.join(" | ")
+                  : "Single player"}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 
-export function DossierScoreMeters({
+/**
+ * Combines SwitchNext square-crisp Score Breakdown meters and Game Details inside
+ * a consistent bordered panel.
+ */
+export function DossierDetailsAndMeters({
   game,
   scores,
   showTasteMatch = true,
@@ -105,49 +132,57 @@ export function DossierScoreMeters({
   scores: ScoreBreakdown | null;
   showTasteMatch?: boolean;
 }) {
-  if (!scores) return null;
   const unrated = isUnratedGame(game);
-  const gemHint = formatHiddenGemHint({
-    score: scores.hiddenGem,
-    criticCount: game.criticCount,
-    userCount: game.userCount,
-    wikiPageviews30d: game.wikiPageviews30d,
-  });
+  const gemHint = scores
+    ? formatHiddenGemHint({
+        score: scores.hiddenGem,
+        criticCount: game.criticCount,
+        userCount: game.userCount,
+        wikiPageviews30d: game.wikiPageviews30d,
+      })
+    : "";
+
   return (
-    <section className="space-y-4">
-      <SectionLabel>How it scores</SectionLabel>
-      {showTasteMatch && (
-        <MeterRow
-          label="Taste match"
-          value={scores.tasteMatch}
-          hint={
-            scores.matchedTags.length > 0
-              ? `Fits your library: ${scores.matchedTags.map(formatTag).join(", ")}`
-              : "How closely this game matches your library and filters"
-          }
-        />
+    <section className="rounded-md border border-[#252a34] bg-[#15181e] p-4 space-y-5">
+      {scores && (
+        <div className="space-y-3.5">
+          <SectionLabel>Score Breakdown</SectionLabel>
+          {showTasteMatch && (
+            <MeterRow
+              label="Taste Match"
+              value={scores.tasteMatch}
+              hint={
+                scores.matchedTags.length > 0
+                  ? `Fits your preferences: ${scores.matchedTags.map(formatTag).join(", ")}`
+                  : "How closely this game matches your library and filters"
+              }
+            />
+          )}
+          <MeterRow
+            label="Overall Rating"
+            value={unrated ? null : game.effectiveQualityScore}
+            hint={
+              unrated
+                ? "Not enough critic or player reviews yet"
+                : `Critics ${game.criticScore ?? "—"}/100 (${game.criticCount} reviews) | Players ${game.userScore ?? "—"}/100 (${game.userCount.toLocaleString()})${
+                    game.postLaunchRedemption ? " | Improved with updates" : ""
+                  }`
+            }
+          />
+          <MeterRow
+            label="Track Record"
+            value={game.craftLegitimacyScore}
+            hint={formatTrackRecordHint(game)}
+          />
+          <MeterRow
+            label="Hidden Gem"
+            value={unrated ? null : scores.hiddenGem}
+            hint={gemHint}
+          />
+        </div>
       )}
-      <MeterRow
-        label="Overall rating"
-        value={unrated ? null : game.effectiveQualityScore}
-        hint={
-          unrated
-            ? "No critic or player reviews yet"
-            : `${game.criticCount} critic and ${game.userCount.toLocaleString()} player reviews${
-                game.postLaunchRedemption ? " · improved with updates" : ""
-              }`
-        }
-      />
-      <MeterRow
-        label="Track record"
-        value={game.craftLegitimacyScore}
-        hint={formatTrackRecordHint(game)}
-      />
-      <MeterRow
-        label="Hidden gem"
-        value={unrated ? null : scores.hiddenGem}
-        hint={gemHint}
-      />
+
+      <DossierDetailsTable game={game} />
     </section>
   );
 }

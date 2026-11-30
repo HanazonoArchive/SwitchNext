@@ -5,8 +5,7 @@ import { Languages, ShieldAlert } from "lucide-react";
 import type { GameRecord } from "@/lib/types";
 import { getVerdictRowLabel } from "./dossierFormatters";
 
-/** Descriptions longer than this start collapsed behind "Read more". */
-const COLLAPSE_AFTER_CHARS = 360;
+const COLLAPSE_AFTER_CHARS = 380;
 
 export function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -16,6 +15,10 @@ export function SectionLabel({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * Renders game description, genres & tags, and bordered Summary / Verdict callouts
+ * inside the standard SwitchNext bordered panel style.
+ */
 export function DossierSummaryAndTags({
   game,
   descriptionParagraph,
@@ -60,65 +63,61 @@ export function DossierSummaryAndTags({
   });
   const isLong = (displayedDescription?.length ?? 0) > COLLAPSE_AFTER_CHARS;
 
-  const notes: Array<{ label: string; value: React.ReactNode }> = [];
+  const summaryRows: Array<{ label: string; value: React.ReactNode }> = [];
   if (verdictText) {
-    notes.push({
+    summaryRows.push({
       label: verdictRowLabel,
       value: isTranslatingVerdict ? (
-        <span className="italic text-[#68707d]">Translating to English…</span>
+        <span className="italic text-[#9ba3b0]">Translating to English...</span>
       ) : (
         displayedVerdict
       ),
     });
   }
-  if (game.switchPerfTier !== "unknown") {
-    notes.push({ label: "Performance", value: perfText });
-  }
   if (matchedText) {
-    notes.push({ label: "Why it's here", value: matchedText });
+    summaryRows.push({ label: "Matched On", value: matchedText });
+  }
+  if (game.switchPerfTier !== "unknown") {
+    summaryRows.push({ label: "Performance", value: perfText });
+  }
+  if (distinctCaveat) {
+    summaryRows.push({
+      label: "Notes",
+      value: <span className="text-[#d99b38]">{distinctCaveat}</span>,
+    });
   }
 
   return (
-    <div className="space-y-8">
-      {(game.isDiscountSpam || distinctCaveat) && (
-        <div className="space-y-2">
-          {game.isDiscountSpam && (
-            <div className="flex items-start gap-2 rounded border border-[#c94a43]/50 bg-[#c94a43]/10 px-3.5 py-2.5 text-xs text-[#f0a49f]">
-              <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-              Flagged by the discount-spam detector. Its sale prices may not be
-              real discounts.
-            </div>
-          )}
-          {distinctCaveat && (
-            <div className="rounded border border-[#d99b38]/40 bg-[#d99b38]/10 px-3.5 py-2.5 text-xs text-[#e8b866]">
-              {distinctCaveat}
-            </div>
-          )}
+    <section className="rounded-md border border-[#252a34] bg-[#15181e] p-4 space-y-5">
+      {game.isDiscountSpam && (
+        <div className="flex items-start gap-2 rounded border border-[#c94a43]/50 bg-[#c94a43]/10 px-3 py-2 text-xs text-[#f0a49f]">
+          <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          Flagged by the discount-spam detector. Sale percentages may not reflect real value.
         </div>
       )}
 
       {descriptionParagraph && (
-        <section className="space-y-2.5">
+        <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <SectionLabel>About this game</SectionLabel>
+            <SectionLabel>Overview</SectionLabel>
             {hasJapaneseDescription && (
               <button
                 type="button"
                 disabled={isTranslatingDescription}
                 onClick={onToggleTranslate}
-                className="inline-flex items-center gap-1.5 text-[11px] font-mono text-[#9ba3b0] hover:text-[#edeff2] transition-colors disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-mono rounded border border-[#252a34] bg-[#0e1014] hover:border-[#3c4454] text-[#9ba3b0] hover:text-[#edeff2] transition-colors disabled:opacity-50"
               >
                 <Languages className="w-3 h-3" />
                 {isTranslatingDescription
-                  ? "Translating…"
+                  ? "Translating..."
                   : showingTranslation
-                    ? "Show original"
+                    ? "Show Original"
                     : "Translate to English"}
               </button>
             )}
           </div>
           <p
-            className={`text-sm text-[#c5ccd6] leading-relaxed max-w-prose ${
+            className={`text-xs sm:text-[13px] text-[#c5ccd6] leading-relaxed ${
               isLong && !expanded ? "line-clamp-4" : ""
             }`}
           >
@@ -128,7 +127,7 @@ export function DossierSummaryAndTags({
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
-              className="text-xs text-[#9ba3b0] hover:text-[#edeff2]"
+              className="text-xs font-mono text-[#9ba3b0] hover:text-[#edeff2] transition-colors"
             >
               {expanded ? "Show less" : "Read more"}
             </button>
@@ -138,37 +137,45 @@ export function DossierSummaryAndTags({
               Translation unavailable right now.
             </p>
           )}
-        </section>
-      )}
-
-      {allTags.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {allTags.map((tag) => (
-            <span
-              key={tag}
-              className="px-2 py-0.5 text-[11px] rounded bg-[#15181e] text-[#9ba3b0]"
-            >
-              {tag}
-            </span>
-          ))}
         </div>
       )}
 
-      {notes.length > 0 && (
-        <dl className="space-y-3 text-[13px]">
-          {notes.map((n) => (
-            <div
-              key={n.label}
-              className="grid grid-cols-1 sm:grid-cols-[120px_1fr] gap-x-4 gap-y-0.5"
-            >
-              <dt className="text-[11px] font-mono text-[#68707d] pt-0.5">
-                {n.label}
-              </dt>
-              <dd className="text-[#c5ccd6] leading-relaxed">{n.value}</dd>
-            </div>
-          ))}
-        </dl>
+      {allTags.length > 0 && (
+        <div className="space-y-2">
+          <SectionLabel>Genres &amp; Tags</SectionLabel>
+          <div className="flex flex-wrap gap-1.5">
+            {allTags.map((tag) => (
+              <span
+                key={tag}
+                className="px-2 py-0.5 text-[11px] rounded border border-[#252a34] bg-[#0e1014] text-[#9ba3b0]"
+              >
+                {tag}
+              </span>
+            ))}
+          </div>
+        </div>
       )}
-    </div>
+
+      {summaryRows.length > 0 && (
+        <div className="rounded border border-[#252a34] bg-[#0e1014] overflow-hidden text-xs">
+          <div className="px-3.5 py-2 border-b border-[#252a34] bg-[#15181e]/60 text-[11px] font-mono uppercase tracking-wider text-[#68707d]">
+            Verdict &amp; Notes
+          </div>
+          <dl className="divide-y divide-[#252a34]">
+            {summaryRows.map((row) => (
+              <div
+                key={row.label}
+                className="px-3.5 py-2.5 grid grid-cols-[112px_1fr] gap-3 items-baseline"
+              >
+                <dt className="text-[11px] font-mono text-[#68707d]">
+                  {row.label}
+                </dt>
+                <dd className="text-[#edeff2] leading-relaxed">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+    </section>
   );
 }

@@ -4,10 +4,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { GameCard } from "@/components/GameCard";
 import { OverlayScrollArea } from "@/components/OverlayScroll";
-import {
-  DossierKeyFacts,
-  DossierScoreMeters,
-} from "@/components/dossier/DossierDetailsAndMeters";
+import { DossierDetailsAndMeters } from "@/components/dossier/DossierDetailsAndMeters";
 import { DossierHero } from "@/components/dossier/DossierHero";
 import { DossierOffersAndDlc } from "@/components/dossier/DossierOffersAndDlc";
 import { DossierSummaryAndTags } from "@/components/dossier/DossierSummaryAndTags";
@@ -116,33 +113,31 @@ export function GameDetailView({
       />
 
       <OverlayScrollArea className="flex-1" scrollClassName="p-4 lg:p-6">
-        <main className="max-w-6xl mx-auto space-y-12 pb-8">
-          <div className="space-y-5">
+        <main className="max-w-6xl mx-auto space-y-6 pb-8">
+          <div>
             <button
               type="button"
               onClick={handleBack}
-              className="inline-flex items-center gap-1.5 text-xs text-[#9ba3b0] hover:text-[#edeff2] transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#252a34] bg-[#15181e] hover:border-[#3c4454] text-xs text-[#9ba3b0] hover:text-[#edeff2] transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back
             </button>
-
-            <DossierHero
-              game={gameWithResolvedOffers}
-              ratingDisplay={meta.ratingDisplay}
-              ratingTooltip={meta.ratingTooltip}
-              ratingStyle={meta.ratingStyle}
-              countryCode={prefs.countryCode}
-              fxRates={fxRates}
-              isLoadingLivePrices={isLoadingLivePrices}
-              libraryStatus={libraryStatusMap.get(game.id)}
-              onLibraryAction={setLibraryStatus}
-            />
           </div>
 
-          <DossierKeyFacts game={game} />
+          <DossierHero
+            game={gameWithResolvedOffers}
+            ratingDisplay={meta.ratingDisplay}
+            ratingTooltip={meta.ratingTooltip}
+            ratingStyle={meta.ratingStyle}
+            countryCode={prefs.countryCode}
+            fxRates={fxRates}
+            isLoadingLivePrices={isLoadingLivePrices}
+            libraryStatus={libraryStatusMap.get(game.id)}
+            onLibraryAction={setLibraryStatus}
+          />
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-start">
-            <div className="lg:col-span-7 space-y-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 space-y-6">
               <DossierSummaryAndTags
                 game={game}
                 descriptionParagraph={meta.descriptionParagraph}
@@ -166,7 +161,7 @@ export function GameDetailView({
                 distinctCaveat={meta.distinctCaveat}
               />
 
-              <DossierScoreMeters
+              <DossierDetailsAndMeters
                 game={game}
                 scores={scores}
                 showTasteMatch={library.length > 0}
@@ -186,7 +181,7 @@ export function GameDetailView({
           </div>
 
           {relatedGames.length > 0 && (
-            <section className="space-y-4">
+            <section className="space-y-3 pt-2">
               <div>
                 <h2 className="text-[15px] font-semibold tracking-tight text-[#edeff2]">
                   Similar Switch Games
