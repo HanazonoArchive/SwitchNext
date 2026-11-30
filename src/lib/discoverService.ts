@@ -12,7 +12,7 @@ import {
   getCachedJson,
   setCachedDiscover,
   setCachedJson,
-} from "@/lib/rateLimit";
+} from "@/lib/cache";
 import { retrieveAndRankCandidates } from "@/lib/retrieval";
 import { isAdvisoryPrompt } from "@/lib/searchMatch";
 import type {

@@ -47,10 +47,15 @@ export function toSafeHttpUrl(
 
 /**
  * Extracts a sanitized client IP identifier for rate-limit and audit logging.
+ * Prefers platform-overwritten single-IP headers before falling back to X-Forwarded-For.
  */
 export function getClientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0];
-  const candidate = forwarded || request.headers.get("x-real-ip") || "";
+  const platformIp =
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-vercel-forwarded-for")?.split(",")[0] ||
+    request.headers.get("x-real-ip");
+  const candidate =
+    platformIp || request.headers.get("x-forwarded-for")?.split(",")[0] || "";
   const cleaned = candidate.replace(/[^a-zA-Z0-9.:_-]/g, "").slice(0, 64);
   return cleaned || "local-client";
 }

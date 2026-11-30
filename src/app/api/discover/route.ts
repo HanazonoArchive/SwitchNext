@@ -1,9 +1,6 @@
+import { computeDiscoverCacheKey, getCachedDiscover } from "@/lib/cache";
 import { executeDiscoverRequest } from "@/lib/discoverService";
-import {
-  checkIpRateLimit,
-  computeDiscoverCacheKey,
-  getCachedDiscover,
-} from "@/lib/rateLimit";
+import { checkIpRateLimit } from "@/lib/rateLimit";
 import {
   getClientIp,
   logSecurityEvent,

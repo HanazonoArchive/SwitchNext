@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { getCachedJson, setCachedJson } from "@/lib/cache";
 import { fetchEuDlcs, fetchJpDlcs, normalizeGameTitle } from "@/lib/eshop/dlcLookup";
-import { checkIpRateLimit, getCachedJson, setCachedJson } from "@/lib/rateLimit";
+import { checkIpRateLimit } from "@/lib/rateLimit";
 import {
   getClientIp,
   hasOnlyAllowedQueryParams,

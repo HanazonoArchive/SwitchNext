@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { getCachedJson, setCachedJson } from "./rateLimit";
+import { getCachedJson, setCachedJson } from "./cache";
 import { sanitizeTextInput } from "./security/inputSanitizer";
 
 async function fetchGoogleFreeTranslate(text: string): Promise<string | null> {

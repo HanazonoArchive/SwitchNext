@@ -19,9 +19,5 @@ export {
   computeHiddenGemScores,
 } from "./ranking/quality";
 
-export {
-  rankCandidatesWithMMR,
-  serializeFactPackets,
-  type RankOptions,
-  type CompactFactPacket,
-} from "./ranking/mmrRanker";
+export { rankCandidatesWithMMR, type RankOptions } from "./ranking/mmrRanker";
+export { serializeFactPackets, type CompactFactPacket } from "./ranking/factPackets";

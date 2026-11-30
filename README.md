@@ -4,7 +4,7 @@
 
 # SwitchNext
 
-**Editorial Nintendo Switch & Switch 2 game discovery powered by verified storefront data, anti-slop scoring, and library-aware curation.**
+**Nintendo Switch & Switch 2 game discovery powered by verified eShop catalog data, Bayesian quality scoring, and library-aware ranking.**
 
 [![Next.js 16](https://img.shields.io/badge/Next.js-16.4-0e1014?style=flat-square&logo=next.js&logoColor=edeff2)](https://nextjs.org)
 [![React 19](https://img.shields.io/badge/React-19.3-0e1014?style=flat-square&logo=react&logoColor=61dafb)](https://react.dev)
@@ -22,12 +22,12 @@
 
 ## Why SwitchNext?
 
-Browsing thousands of eShop releases makes it hard to tell genuine hidden gems apart from shovelware, discount-spam bundles, and cloud-only ports. **SwitchNext** combines official regional Nintendo eShop catalogs (US, EU, JP), critic/player scores, playtime estimates, and empirical-Bayes publisher legitimacy scoring into a fast, zero-clutter discovery workspace.
+Browsing thousands of eShop releases makes it hard to tell well-received games apart from discount-spam bundles and cloud-only ports. **SwitchNext** combines official regional Nintendo eShop catalogs (US, EU, JP), critic and player scores, playtime estimates, and empirical-Bayes publisher legitimacy scoring in one discovery workspace.
 
 ### Core Capabilities
 
-- **Anti-Slop & Empirical-Bayes Ranking** — Filters out discount-spam releases, clone titles, and low-craft shovelware while boosting genuine hidden gems via Bayesian quality scoring and MMR diversity re-ranking.
-- **Multi-Mode Discovery** — Switch seamlessly across **12 discovery modes** (`All`, `Balanced`, `Top Rated`, `New Releases`, `Hidden Gems`, `Best Value & Sales`, `Under 20h`, `Co-op & Party`, `Free Demos`, `Physical`, `Switch 2`, and `Imports & Niche`), **7 sort orders**, and **3 layouts** (`Tile`, `List`, `Detailed`).
+- **Quality & Legitimacy Filtering** — Filters out discount-spam releases, clone titles, and low-craft shovelware while surfacing lesser-known titles via empirical-Bayes scoring and MMR diversity re-ranking.
+- **Multi-Mode Discovery** — Browse across **12 discovery modes** (`All`, `Balanced`, `Top Rated`, `New Releases`, `Hidden Gems`, `Best Value & Sales`, `Under 20h`, `Co-op & Party`, `Free Demos`, `Physical`, `Switch 2`, and `Imports & Niche`), **9 sort orders**, and **3 layouts** (`Tile`, `List`, `Detailed`).
 - **49 Dedicated-eShop Currencies with Live FX** — View prices in USD (`$`) by default or switch instantaneously across **49 official regional eShop countries** backed by live exchange rates (`/api/fx`) with 6-hour caching and bundled fallbacks.
 - **Inline Searchable Multi-Genre & Hardware Filters** — Filter across Switch 1 / Switch 2 compatibility, multi-select genres with inline search, release origin (modern originals, remasters, retro), production scale, English language support, physical/digital format, budget cap, max completion time, and minimum score.
 - **Deep Decision Dossier** — Click any game to inspect editorial verdicts, rating meters, regional pricing offers, performance/upgrade notes, full genre/mechanics tags, Japanese-to-English verdict translation (`/api/translate`), and live DLC lookup (`/api/dlc`).
@@ -98,10 +98,12 @@ SwitchNext is structured by domain responsibility across UI presentation, React 
     ├── db/                          # Neon serverless Drizzle client & PostgreSQL schema
     └── lib/
         ├── ai/                      # Query planner, deterministic fallback shelves & LLM shelf selector
-        ├── catalog/                 # Postgres catalog loader (60s cache) & deterministic filters
+        ├── catalog/                 # Postgres loader, SQL search/filter fast-path & deterministic filters
         ├── eshop/                   # Multi-region DLC scraper & matcher
-        ├── ranking/                 # Text similarity, quality/legitimacy metrics & MMR ranker
-        ├── storage/                 # External localStorage stores (library, prefs, discover cache, constants)
+        ├── ranking/                 # Text similarity, quality metrics, MMR ranker & fact packets
+        ├── storage/                 # External localStorage stores (library, prefs, discover cache, moods)
+        ├── cache.ts                 # Shared in-memory LRU and Postgres TTL cache
+        ├── rateLimit.ts             # Sliding-window IP rate limiter
         ├── currency.ts              # 49 dedicated-eShop countries & price formatting
         ├── searchMatch.ts           # Title, acronym (BOTW, TOTK), ID & semantic keyword matcher
         └── tags.ts                  # English tag sanitization & normalization
@@ -141,7 +143,7 @@ Configure `.env` with your credentials:
 | :--- | :---: | :--- |
 | `DATABASE_URL` | Yes | Neon Postgres connection string |
 | `IGDB_CLIENT_ID` / `IGDB_CLIENT_SECRET` | Optional | Twitch/IGDB developer credentials for critic/user metadata & artwork |
-| `DEEPSEEK_API_KEY` | Optional | Enables AI query planning, editorial hooks, and Japanese translation |
+| `DEEPSEEK_API_KEY` | Optional | Enables AI query planning and editorial hooks (translation uses public APIs with DB/LRU cache) |
 | `SELECTOR_LLM_BASE_URL` / `SELECTOR_LLM_MODEL` / `SELECTOR_LLM_API_KEY` | Optional | Any OpenAI-compatible selector endpoint (DeepSeek, Groq, Ollama, etc.) |
 | `SELECTOR_LLM_DISABLED` | Optional | Set `true` to run 100% locally using deterministic math (`0` LLM tokens) |
 | `RAWG_API_KEY` | Optional | Secondary metadata enrichment key |

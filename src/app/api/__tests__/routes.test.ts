@@ -14,7 +14,7 @@ import {
   formatPriceFromUsd,
   isValidEshopCountryCode,
 } from "@/lib/currency";
-import { setCachedJson } from "@/lib/rateLimit";
+import { setCachedJson } from "@/lib/cache";
 import { PLAY_MOOD_PRESETS } from "@/lib/storage/playMoodPresets";
 import { DiscoverRequestSchema } from "../discover/schema";
 import type { DiscoverResponse } from "@/lib/types";

@@ -1,5 +1,5 @@
+import { getCachedJson, setCachedJson } from "@/lib/cache";
 import { DEFAULT_USD_FX_RATES, ESHOP_CURRENCY_CODES } from "@/lib/currency";
-import { getCachedJson, setCachedJson } from "@/lib/rateLimit";
 
 const FX_CACHE_KEY = "fx:usd";
 const FX_CACHE_TTL_HOURS = 6;

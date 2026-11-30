@@ -32,10 +32,16 @@ jobs:
           IGDB_CLIENT_ID: ${{ secrets.IGDB_CLIENT_ID }}
           IGDB_CLIENT_SECRET: ${{ secrets.IGDB_CLIENT_SECRET }}
           RAWG_API_KEY: ${{ secrets.RAWG_API_KEY }}
+          INPUT_LIMIT: ${{ github.event.inputs.limit || '2500' }}
+          INPUT_SKIP_DEEPSEEK: ${{ github.event.inputs.skip_deepseek }}
         run: |
-          LIMIT="${{ github.event.inputs.limit || '2500' }}"
+          LIMIT="${INPUT_LIMIT:-2500}"
+          if ! [[ "$LIMIT" =~ ^[0-9]+$ ]]; then
+            echo "Invalid numeric limit: $LIMIT" >&2
+            exit 1
+          fi
           EXTRA=""
-          if [ "${{ github.event.inputs.skip_deepseek }}" = "true" ]; then
+          if [ "${INPUT_SKIP_DEEPSEEK:-false}" = "true" ]; then
             EXTRA="--skip-deepseek"
           fi
           npx tsx scripts/sync/runSync.ts --limit="$LIMIT" $EXTRA

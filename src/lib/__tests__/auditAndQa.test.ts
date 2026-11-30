@@ -4,6 +4,7 @@ import { buildCardViewModel } from "@/components/cards/gameCardUtils";
 import { DEFAULT_USD_FX_RATES } from "@/lib/currency";
 import { buildFallbackShelves, buildShelfHeadings } from "@/lib/ai/fallbackShelves";
 import { fallbackPlanQuery } from "@/lib/ai/queryPlanner";
+import { createMemoryLruCache } from "@/lib/cache";
 import { checkIpRateLimit } from "@/lib/rateLimit";
 import { rankCandidatesWithMMR, serializeFactPackets } from "@/lib/ranking/mmrRanker";
 import {
@@ -12,7 +13,11 @@ import {
   normalizeGenreAlias,
 } from "@/lib/ranking/text";
 import { isAdvisoryPrompt, scoreGameQuery } from "@/lib/searchMatch";
-import { sanitizeTextInput, toSafeHttpUrl } from "@/lib/security/inputSanitizer";
+import {
+  getClientIp,
+  sanitizeTextInput,
+  toSafeHttpUrl,
+} from "@/lib/security/inputSanitizer";
 import { DEFAULT_FILTERS } from "@/lib/storage/catalogConstants";
 import { getSeedCatalog } from "./testCatalog";
 
@@ -320,6 +325,69 @@ describe("White-Box, Black-Box & Non-Functional QA Suite", () => {
       expect(packets.length).toBeGreaterThan(20);
       expect(JSON.stringify(packets).length).toBeLessThanOrEqual(14000);
       expect(approxTokens).toBeLessThan(4000);
+    });
+  });
+
+  describe("White-Box: True LRU Cache, Exact TTL & Trusted Proxy IP", () => {
+    it("refreshes read keys in createMemoryLruCache so oldest unread entry is evicted first", () => {
+      const lru = createMemoryLruCache(2);
+      const now = 1_000_000;
+      lru.set("k1", { v: 1 }, now + 60_000, now);
+      lru.set("k2", { v: 2 }, now + 60_000, now);
+
+      // Reading k1 promotes it to most-recently-used; k2 becomes LRU eviction target.
+      expect(lru.get<{ v: number }>("k1", now + 100)).toEqual({ v: 1 });
+
+      lru.set("k3", { v: 3 }, now + 60_000, now + 200);
+      expect(lru.size()).toBe(2);
+      expect(lru.get("k2", now + 300)).toBeNull();
+      expect(lru.get<{ v: number }>("k1", now + 300)).toEqual({ v: 1 });
+      expect(lru.get<{ v: number }>("k3", now + 300)).toEqual({ v: 3 });
+    });
+
+    it("expires memory cache entries strictly at exact expiresAtMs without extending TTL", () => {
+      const lru = createMemoryLruCache(10);
+      const base = 2_000_000;
+      lru.set("short-lived", "ok", base + 5_000, base);
+
+      expect(lru.get<string>("short-lived", base + 4_999)).toBe("ok");
+      expect(lru.get<string>("short-lived", base + 5_000)).toBeNull();
+      expect(lru.size()).toBe(0);
+    });
+
+    it("prefers platform-verified proxy headers before spoofable x-forwarded-for in getClientIp", () => {
+      const cfReq = new Request("http://localhost/api/discover", {
+        headers: {
+          "cf-connecting-ip": "203.0.113.5",
+          "x-forwarded-for": "198.51.100.99, 10.0.0.1",
+        },
+      });
+      expect(getClientIp(cfReq)).toBe("203.0.113.5");
+
+      const vercelReq = new Request("http://localhost/api/discover", {
+        headers: {
+          "x-vercel-forwarded-for": "203.0.113.9, 10.0.0.2",
+          "x-forwarded-for": "198.51.100.1",
+        },
+      });
+      expect(getClientIp(vercelReq)).toBe("203.0.113.9");
+
+      const realIpReq = new Request("http://localhost/api/discover", {
+        headers: {
+          "x-real-ip": "203.0.113.12",
+          "x-forwarded-for": "198.51.100.1",
+        },
+      });
+      expect(getClientIp(realIpReq)).toBe("203.0.113.12");
+
+      const xffOnlyReq = new Request("http://localhost/api/discover", {
+        headers: {
+          "x-forwarded-for": "198.51.100.7, 10.0.0.1",
+        },
+      });
+      expect(getClientIp(xffOnlyReq)).toBe("198.51.100.7");
+
+      expect(getClientIp(new Request("http://localhost/api/discover"))).toBe("local-client");
     });
   });
 });
