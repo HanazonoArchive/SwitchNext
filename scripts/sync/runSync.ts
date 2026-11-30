@@ -48,7 +48,7 @@ async function main() {
       fetchIgdbCatalog({ limit }),
       fetchUsEshopCatalog(fx, Math.max(limit, 7000)),
       fetchEuEshopCatalog(fx, Math.max(limit, 4000)),
-      fetchJpEshopCatalog(fx, Math.min(limit, 1000)),
+      fetchJpEshopCatalog(fx, Math.max(limit, 2500)),
       fetchWikidataSwitchIndex(7500),
       fetchRawgSwitchCatalog(12),
     ]);

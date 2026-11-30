@@ -192,13 +192,16 @@ export async function fetchJpEshopCatalog(
     const fetchSort = async (
       optHard: string,
       sortParam: string,
-      maxItems: number
+      maxItems: number,
+      extraQuery = ""
     ) => {
       const maxPages = Math.ceil(maxItems / pageSize);
       for (let page = 1; page <= maxPages; page++) {
         const url = `https://search.nintendo.jp/nintendo_soft/search.json?opt_hard%5B%5D=${encodeURIComponent(
           optHard
-        )}&limit=${pageSize}&page=${page}&sort=${encodeURIComponent(sortParam)}`;
+        )}&opt_sctg%5B%5D=dl_soft${extraQuery}&limit=${pageSize}&page=${page}&sort=${encodeURIComponent(
+          sortParam
+        )}`;
         const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
         if (!res.ok) break;
         const json = (await res.json()) as {
@@ -225,19 +228,26 @@ export async function fetchJpEshopCatalog(
       }
     };
 
-    const scoreCap = Math.min(limit, 600);
-    const recentCap = Math.min(Math.max(300, Math.floor(limit * 0.4)), 500);
-    const sw2Cap = Math.min(limit, 400);
+    const scoreCap = Math.min(limit, 1400);
+    const onsaleCap = Math.min(limit, 1100);
+    const sodateCap = Math.min(Math.max(400, Math.floor(limit * 0.4)), 900);
+    const sw2Cap = Math.min(limit, 500);
     await Promise.all([
       fetchSort(JP_HARDWARE_SWITCH1, "score desc", scoreCap),
-      fetchSort(JP_HARDWARE_SWITCH1, "sdate desc", recentCap),
+      fetchSort(
+        JP_HARDWARE_SWITCH1,
+        "score desc",
+        onsaleCap,
+        "&opt_ssitu%5B%5D=onsale"
+      ),
+      fetchSort(JP_HARDWARE_SWITCH1, "sodate desc", sodateCap),
       fetchSort(JP_HARDWARE_SWITCH2, "score desc", sw2Cap),
-      fetchSort(JP_HARDWARE_SWITCH2, "sdate desc", Math.min(sw2Cap, 300)),
+      fetchSort(JP_HARDWARE_SWITCH2, "sodate desc", Math.min(sw2Cap, 400)),
     ]);
 
-    const missingLangItems = items.filter(
-      (item) => item.supportedLanguages.length === 0 && item.eshopUrl
-    );
+    const missingLangItems = items
+      .filter((item) => item.supportedLanguages.length === 0 && item.eshopUrl)
+      .slice(0, 60);
     for (let i = 0; i < missingLangItems.length; i += 10) {
       const batch = missingLangItems.slice(i, i + 10);
       await Promise.all(

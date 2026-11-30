@@ -7,6 +7,7 @@ import { convertToUsd, extractProductCodeCore } from "../sources/eshop";
 import { buildEuRecentSolrFq } from "../sources/eshopEu";
 import {
   convertJpRow,
+  fetchJpEshopCatalog,
   JP_HARDWARE_SWITCH1,
   JP_HARDWARE_SWITCH2,
   mapJpGenresToEnglish,
@@ -521,5 +522,62 @@ describe("Ingestion, Deduplication & Anti-Slop Sync Tests", () => {
     expect(sw1Item.isSwitch2).toBe(false);
     expect(sw1Item.hasPhysical).toBe(true);
     expect(sw1Item.productCodeCore).toBe("BWMR");
+  });
+
+  it("queries Switch 1 multi-pass sorts (dl_soft, onsale, sodate) and Switch 2 (05_BEE) in fetchJpEshopCatalog", async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: unknown) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        const isSw2 = url.includes("05_BEE");
+        const isOnsale = url.includes("onsale");
+        const isSodate = url.includes("sodate");
+        const nsuid = isSw2
+          ? "70010000900002"
+          : isOnsale
+            ? "70010000900003"
+            : isSodate
+              ? "70010000900004"
+              : "70010000900001";
+        return new Response(
+          JSON.stringify({
+            result: {
+              items: [
+                {
+                  id: nsuid,
+                  nsuid,
+                  title: isSw2 ? "JP SW2 Game" : `JP SW1 ${nsuid}`,
+                  icode: isSw2 ? "AAVBA" : "BWMRA",
+                  hard: isSw2 ? "05_BEE" : "1_HAC",
+                  sctg: "dl_soft",
+                  lang: ["ja", "en_US"],
+                  price: 3000,
+                  current_price: 3000,
+                  sdate: "2026.11.01",
+                },
+              ],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      })
+    );
+
+    try {
+      const items = await fetchJpEshopCatalog(
+        { USD: 1, EUR: 0.92, GBP: 0.79, JPY: 150 },
+        2500
+      );
+      expect(items.length).toBeGreaterThanOrEqual(4);
+      expect(items.some((i) => i.isSwitch2)).toBe(true);
+      expect(requestedUrls.some((u) => u.includes("opt_sctg%5B%5D=dl_soft"))).toBe(true);
+      expect(requestedUrls.some((u) => u.includes("opt_ssitu%5B%5D=onsale"))).toBe(true);
+      expect(requestedUrls.some((u) => u.includes("sodate%20desc"))).toBe(true);
+      expect(requestedUrls.some((u) => u.includes("05_BEE"))).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
