@@ -54,7 +54,10 @@ const REFERENCE_ARCHETYPES: ArchetypeRule[] = [
       "xenoblade",
       "breath of the wild",
       "tears of the kingdom",
-      "ys ",
+      "ys viii",
+      "ys ix",
+      "ys x",
+      "ys origin",
       "ni no kuni",
       "atelier",
       "trials of mana",
@@ -101,7 +104,7 @@ const REFERENCE_ARCHETYPES: ArchetypeRule[] = [
     avoidTags: ["sports", "racing", "board game"],
     boostKeywords: [
       "metroidvania",
-      "ori ",
+      "ori and the",
       "metroid",
       "ender lilies",
       "blasphemous",
@@ -142,13 +145,15 @@ const REFERENCE_ARCHETYPES: ArchetypeRule[] = [
     desiredTags: ["rpg", "turn-based", "visual novel", "anime"],
     avoidTags: ["first-person shooter", "sports", "racing"],
     boostKeywords: [
-      "persona",
+      "persona 5",
+      "persona 4",
+      "persona 3",
       "shin megami",
       "tokyo mirage",
       "fire emblem",
       "dragon quest",
       "octopath",
-      "trails",
+      "trails of",
     ],
   },
   {
@@ -192,7 +197,7 @@ const REFERENCE_FILLER_REGEX =
   /^(?:i\s+(?:just\s+)?want(?:\s+to\s+play)?|want\s+to\s+play|looking\s+for|recommend(?:\s+me)?|suggest(?:\s+me)?|find(?:\s+me)?|play|some|any|good|best|cool|fun|switch|nintendo|a|an|the|something|games?|titles?)\s+/i;
 
 const TRAILING_CONSTRAINT_REGEX =
-  /\s+(?:under|below|<|less than|max|with|without|not|no|besides|except|for\s+switch)\b.*$/i;
+  /(?:\s+(?:under|below|<|less than|max)\s*(?:\$|\d)|\s+(?:with|without)\s+(?:english|demo|co-?op|multiplayer|physical|digital)|\s+(?:not|no|besides|other than|beyond|except|instead of)\s+(?:zelda|mario|nintendo|pokemon|xenoblade|turn[- ]?based|roguelike|gacha|horror|shooter|cozy)|\s+for\s+switch\b).*$/i;
 
 function cleanExtractedReference(raw: string): string | null {
   let text = raw
@@ -283,32 +288,32 @@ export function fallbackPlanQuery(prompt: string): QueryOverrides {
   }
 
   const tagMap: Array<[RegExp, string]> = [
-    [/open[\s-]*world/, "open world"],
+    [/\bopen[\s-]*world\b/, "open world"],
     [/\bexplor/, "exploration"],
-    [/\bcozy|chill|relax|camper|van/, "cozy"],
+    [/\b(?:cozy|wholesome|chill|relax(?:ing)?|camper\s*van)\b/, "cozy"],
     [/\bfarm/, "farming"],
-    [/\brhythm|music/, "rhythm"],
+    [/\b(?:rhythm|music)\b/, "rhythm"],
     [/\bmetroidvania/, "metroidvania"],
     [/\brogueli(?:ke|te)/, "roguelike"],
     [/\bdeckbuild|\bcard\b/, "deckbuilder"],
     [/\bsurvival/, "survival"],
     [/\bcraft/, "crafting"],
     [/\bturn[\s-]*based/, "turn-based"],
-    [/\btactical|\btactics|\bstrategy/, "tactics"],
-    [/action[\s-]*rpg|jrpg/, "action rpg"],
+    [/\b(?:tactical|tactics|strategy)\b/, "tactics"],
+    [/\b(?:action[\s-]*rpg|jrpg)\b/, "action rpg"],
     [/\banime\b/, "anime"],
     [/\bfantasy\b/, "fantasy"],
     [/\bsci[\s-]*fi\b/, "sci-fi"],
     [/\bhorror\b/, "horror"],
     [/\bpuzzle\b/, "puzzle"],
-    [/\bco-op|\bmultiplayer\b/, "co-op"],
+    [/\b(?:co-op|multiplayer)\b/, "co-op"],
     [/\bsandbox\b/, "sandbox"],
-    [/\bshooter|\bfps\b/, "shooter"],
+    [/\b(?:shooter|fps)\b/, "shooter"],
     [/\baction\b/, "action"],
     [/\badventure\b/, "adventure"],
-    [/\brpg\b|\brole[\s-]*playing\b/, "rpg"],
+    [/\b(?:rpg|role[\s-]*playing)\b/, "rpg"],
     [/\bplatformer/, "platformer"],
-    [/\bstory|\bnarrative|\bvisual novel/, "visual novel"],
+    [/\b(?:story\s*rich|narrative|visual\s*novel)\b/, "visual novel"],
     [/\bpixel/, "pixel art"],
   ];
 

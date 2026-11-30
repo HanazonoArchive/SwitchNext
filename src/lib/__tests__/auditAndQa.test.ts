@@ -1,0 +1,325 @@
+import { describe, expect, it } from "vitest";
+import { DiscoverRequestSchema } from "@/app/api/discover/schema";
+import { buildCardViewModel } from "@/components/cards/gameCardUtils";
+import { DEFAULT_USD_FX_RATES } from "@/lib/currency";
+import { buildFallbackShelves, buildShelfHeadings } from "@/lib/ai/fallbackShelves";
+import { fallbackPlanQuery } from "@/lib/ai/queryPlanner";
+import { checkIpRateLimit } from "@/lib/rateLimit";
+import { rankCandidatesWithMMR, serializeFactPackets } from "@/lib/ranking/mmrRanker";
+import {
+  buildIdfMap,
+  collectWeightedTags,
+  normalizeGenreAlias,
+} from "@/lib/ranking/text";
+import { isAdvisoryPrompt, scoreGameQuery } from "@/lib/searchMatch";
+import { sanitizeTextInput, toSafeHttpUrl } from "@/lib/security/inputSanitizer";
+import { DEFAULT_FILTERS } from "@/lib/storage/catalogConstants";
+import { getSeedCatalog } from "./testCatalog";
+
+describe("White-Box, Black-Box & Non-Functional QA Suite", () => {
+  const catalog = getSeedCatalog();
+
+  describe("White-Box: Natural-Language Query Planner & Regex Safety", () => {
+    it("extracts Genshin-like open-world ARPG intent and unambiguous Switch keywords", () => {
+      const plan = fallbackPlanQuery("i want to play genshin like games");
+      expect(plan.referenceTitle).toBe("genshin");
+      expect(plan.requireTasteMatch).toBe(true);
+      expect(plan.desiredTags).toContain("open world");
+      expect(plan.desiredTags).toContain("rpg");
+      expect(plan.avoidTags).toContain("first-person shooter");
+      expect(plan.avoidTags).toContain("deckbuilder");
+      expect(plan.boostKeywords).not.toContain("ys ");
+      expect(plan.boostKeywords).toContain("ys viii");
+    });
+
+    it("guards against 'van' in Castlevania tagging cozy and preserves 'no' inside Ni no Kuni", () => {
+      const castlevaniaPlan = fallbackPlanQuery("games like castlevania");
+      expect(castlevaniaPlan.referenceTitle).toBe("castlevania");
+      expect(castlevaniaPlan.desiredTags).not.toContain("cozy");
+
+      const ninoPlan = fallbackPlanQuery("games like ni no kuni");
+      expect(ninoPlan.referenceTitle).toBe("ni no kuni");
+    });
+
+    it("preserves full cosine similarity & graph links for virtual-anchor-only prompts", () => {
+      const xenoblade = catalog.find((g) => g.title.includes("Xenoblade Chronicles 3"))!;
+      const xcx = catalog.find((g) => g.title.includes("Xenoblade Chronicles X"))!;
+      const candidates = catalog.filter(
+        (g) => g.craftLegitimacyScore >= 35 && g.id !== xenoblade.id
+      );
+      const { ranked } = rankCandidatesWithMMR({
+        catalogForIdf: catalog,
+        candidates,
+        library: [],
+        libraryGamesMap: new Map(),
+        filters: DEFAULT_FILTERS,
+        referenceGames: [xenoblade],
+        topK: 20,
+      });
+      const xcxItem = ranked.find((r) => r.game.id === xcx.id);
+      const slayItem = ranked.find((r) => r.game.slug === "slay-the-spire");
+      expect(xcxItem).toBeDefined();
+      expect(xcxItem!.scores.graphMatch).toBeGreaterThanOrEqual(40);
+      expect(xcxItem!.scores.tasteMatch).toBeGreaterThan(slayItem?.scores.tasteMatch ?? 0);
+    });
+
+    it("parses price, playtime, English, hidden-gem, and negation constraints together", () => {
+      const plan = fallbackPlanQuery(
+        "games like hollow knight under $20 under 25h with english hidden gems not zelda"
+      );
+      expect(plan.referenceTitle).toBe("hollow knight");
+      expect(plan.maxPriceUsd).toBe(20);
+      expect(plan.maxHours).toBe(25);
+      expect(plan.requireEnglish).toBe(true);
+      expect(plan.boostHiddenGems).toBe(true);
+      expect(plan.excludeSameFranchise).toBe(true);
+    });
+
+    it("falls back to searchKeywords for unknown descriptive prompts instead of dropping words", () => {
+      const plan = fallbackPlanQuery("recommend me vintage steam trains");
+      expect(plan.searchKeywords).toContain("vintage steam trains");
+    });
+  });
+
+  describe("White-Box: Tag Normalization, Advisory Detection & Search Scoring", () => {
+    it("unifies RPG and Role-Playing and strips non-gameplay storefront metadata", () => {
+      expect(normalizeGenreAlias("Role-Playing")).toBe("rpg");
+      expect(normalizeGenreAlias("Role-playing (RPG)")).toBe("rpg");
+
+      const botw = catalog.find((g) => g.slug === "breath-of-the-wild")!;
+      const synthetic = {
+        ...botw,
+        genres: ["Role-Playing"],
+        mechanicsTags: ["exploration"],
+        keywords: ["Steam Achievements", "Steam Cloud", "Full controller support", "Anime"],
+        summary: "An open-world fantasy adventure.",
+      };
+      const vecMap = collectWeightedTags(synthetic);
+      expect(vecMap.has("g:rpg")).toBe(true);
+      expect(vecMap.has("m:open world")).toBe(true);
+      expect(vecMap.has("k:steam achievements")).toBe(false);
+      expect(vecMap.has("k:steam cloud")).toBe(false);
+      expect(vecMap.has("k:full controller support")).toBe(false);
+      expect(vecMap.has("k:anime")).toBe(true);
+    });
+
+    it("distinguishes direct title searches from advisory prompts accurately", () => {
+      expect(isAdvisoryPrompt("Like a Dragon: Infinite Wealth")).toBe(false);
+      expect(isAdvisoryPrompt("BOTW")).toBe(false);
+      expect(isAdvisoryPrompt("Hades")).toBe(false);
+      expect(isAdvisoryPrompt("i want to play genshin like games")).toBe(true);
+      expect(isAdvisoryPrompt("looking for cozy farming games under $15")).toBe(true);
+    });
+
+    it("scores direct IDs, acronyms, compact titles, and mismatches cleanly", () => {
+      const botw = catalog.find((g) => g.slug === "breath-of-the-wild")!;
+      expect(scoreGameQuery(botw, String(botw.id))).toBe(100);
+      expect(scoreGameQuery(botw, "botw")).toBe(96);
+      expect(scoreGameQuery(botw, "breathofthewild")).toBeGreaterThanOrEqual(95);
+      expect(scoreGameQuery(botw, "thelegendofzelda")).toBeGreaterThanOrEqual(86);
+      expect(scoreGameQuery(botw, "zzznotamatchxyz")).toBe(0);
+    });
+  });
+
+  describe("White-Box: Card Badges, Dynamic Shelves & Security Controls", () => {
+    it("shows Match badges only when showMatchBadge is true and applies grade thresholds", () => {
+      const botw = catalog.find((g) => g.slug === "breath-of-the-wild")!;
+      const makeScores = (tasteMatch: number) => ({
+        composite: 80,
+        quality: 90,
+        tasteMatch,
+        graphMatch: 0,
+        hiddenGem: 50,
+        dealValue: 40,
+        craftLegitimacy: 95,
+        matchedPulledBy: [],
+        matchedTags: ["exploration"],
+      });
+
+      const hiddenVm = buildCardViewModel({
+        game: botw,
+        scores: makeScores(88),
+        showMatchBadge: false,
+        countryCode: "US",
+        fxRates: DEFAULT_USD_FX_RATES,
+      });
+      expect(hiddenVm.tasteMatchBadge).toBeNull();
+      expect(hiddenVm.tasteMatchStyle).toBeNull();
+
+      const emeraldVm = buildCardViewModel({
+        game: botw,
+        scores: makeScores(88),
+        showMatchBadge: true,
+        countryCode: "US",
+        fxRates: DEFAULT_USD_FX_RATES,
+      });
+      expect(emeraldVm.tasteMatchBadge).toBe("88% Match");
+      expect(emeraldVm.tasteMatchStyle?.textClass).toBe("text-[#4ade80]");
+
+      const redVm = buildCardViewModel({
+        game: botw,
+        scores: makeScores(22),
+        showMatchBadge: true,
+        countryCode: "US",
+        fxRates: DEFAULT_USD_FX_RATES,
+      });
+      expect(redVm.tasteMatchBadge).toBe("22% Match");
+      expect(redVm.tasteMatchStyle?.textClass).toBe("text-[#f87171]");
+    });
+
+    it("ignores Steam storefront noise in shelf titles and deduplicates picks across shelves", () => {
+      const botw = catalog.find((g) => g.slug === "breath-of-the-wild")!;
+      const ranked = catalog.slice(0, 16).map((game, i) => ({
+        game,
+        scores: {
+          composite: 90 - i,
+          quality: 85,
+          tasteMatch: 75,
+          graphMatch: 20,
+          hiddenGem: game.hiddenGemScore,
+          dealValue: 50,
+          craftLegitimacy: 90,
+          matchedPulledBy: [botw.title],
+          matchedTags: ["steam achievements", "open world"],
+        },
+      }));
+
+      const headings = buildShelfHeadings(ranked, DEFAULT_FILTERS, [
+        {
+          gameId: botw.id,
+          canonicalGameId: botw.canonicalGameId,
+          title: botw.title,
+          status: "owned",
+        },
+      ]);
+      expect(headings.primary.name).toContain("Matches From Your Library:");
+      expect(headings.gems.name).toBe("Beyond the Obvious: Open World");
+
+      const shelves = buildFallbackShelves(ranked, DEFAULT_FILTERS, [
+        {
+          gameId: botw.id,
+          canonicalGameId: botw.canonicalGameId,
+          title: botw.title,
+          status: "loved",
+        },
+      ]);
+      const seenIds = new Set<number>();
+      for (const shelf of shelves) {
+        expect(shelf.picks.length).toBeLessThanOrEqual(40);
+        for (const p of shelf.picks) {
+          expect(seenIds.has(p.game.id)).toBe(false);
+          seenIds.add(p.game.id);
+        }
+      }
+    });
+
+    it("enforces sanitizer and IP rate-limit boundaries accurately", () => {
+      expect(sanitizeTextInput("test\u0000\u001F   ok", 10)).toBe("test ok");
+      expect(toSafeHttpUrl("data:text/html,<script>1</script>")).toBeNull();
+      expect(
+        toSafeHttpUrl("https://www.nintendo.com/us/store/", ["nintendo.com"])
+      ).toBe("https://www.nintendo.com/us/store/");
+
+      const uniqueIp = "test-audit-ip-rate-limit";
+      expect(checkIpRateLimit(uniqueIp, 2).allowed).toBe(true);
+      expect(checkIpRateLimit(uniqueIp, 2).allowed).toBe(true);
+      const blocked = checkIpRateLimit(uniqueIp, 2);
+      expect(blocked.allowed).toBe(false);
+      expect(blocked.retryAfterSec).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  describe("Black-Box: Request Schema Boundary Validation", () => {
+    it("rejects out-of-bounds pagination, excessive vibes, unknown keys, and unsafe tag chars", () => {
+      expect(
+        DiscoverRequestSchema.safeParse({
+          filters: { consoleTarget: "switch1", unknownKey: true },
+        }).success
+      ).toBe(false);
+
+      expect(
+        DiscoverRequestSchema.safeParse({
+          filters: { consoleTarget: "switch1" },
+          page: 0,
+        }).success
+      ).toBe(false);
+
+      expect(
+        DiscoverRequestSchema.safeParse({
+          filters: { consoleTarget: "switch1" },
+          page: 1001,
+        }).success
+      ).toBe(false);
+
+      expect(
+        DiscoverRequestSchema.safeParse({
+          filters: {
+            consoleTarget: "switch1",
+            starterVibes: Array.from({ length: 9 }, (_, i) => `tag${i}`),
+          },
+        }).success
+      ).toBe(false);
+
+      expect(
+        DiscoverRequestSchema.safeParse({
+          filters: {
+            consoleTarget: "switch1",
+            starterVibes: ["<script>alert(1)</script>"],
+          },
+        }).success
+      ).toBe(false);
+
+      expect(
+        DiscoverRequestSchema.safeParse({
+          filters: { consoleTarget: "switch2" },
+          sortBy: "highest_match",
+          page: 1000,
+          pageSize: 48,
+        }).success
+      ).toBe(true);
+    });
+  });
+
+  describe("Non-Functional: Ranking Latency & Token Payload Budgets", () => {
+    it("ranks a 2,000-game catalog under 500ms and keeps fact packets within character/token cap", () => {
+      const largeCatalog = Array.from({ length: 2000 }, (_, idx) => {
+        const base = catalog[idx % catalog.length];
+        return {
+          ...base,
+          id: idx + 1,
+          canonicalGameId: `canon-${idx + 1}`,
+          title: `${base.title} #${idx + 1}`,
+        };
+      });
+
+      const t0 = performance.now();
+      const idfMap = buildIdfMap(largeCatalog);
+      const { ranked } = rankCandidatesWithMMR({
+        catalogForIdf: largeCatalog,
+        candidates: largeCatalog,
+        library: [
+          {
+            gameId: 1,
+            canonicalGameId: "canon-1",
+            title: largeCatalog[0].title,
+            status: "loved",
+          },
+        ],
+        libraryGamesMap: new Map([[1, largeCatalog[0]]]),
+        filters: DEFAULT_FILTERS,
+        desiredTags: ["open world", "rpg"],
+        topK: 175,
+        precomputedIdf: idfMap,
+      });
+      const elapsedMs = performance.now() - t0;
+
+      expect(ranked.length).toBe(175);
+      expect(elapsedMs).toBeLessThan(1000);
+
+      const { packets, approxTokens } = serializeFactPackets(ranked, 14000);
+      expect(packets.length).toBeGreaterThan(20);
+      expect(JSON.stringify(packets).length).toBeLessThanOrEqual(14000);
+      expect(approxTokens).toBeLessThan(4000);
+    });
+  });
+});

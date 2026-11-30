@@ -267,6 +267,8 @@ export function rankCandidatesWithMMR(options: RankOptions): {
         if (candTagSet.has(av)) avoidHits += 1;
       }
 
+      const hasExplicitTerms =
+        desiredPairs.length > 0 || boostKeywordsLower.length > 0;
       const tagRatio =
         desiredPairs.length > 0
           ? Math.min(1, desiredHits / Math.min(3.5, desiredPairs.length))
@@ -282,10 +284,17 @@ export function rankCandidatesWithMMR(options: RankOptions): {
             ? tagRatio
             : kwRatio;
 
-      tasteMatch = Math.max(
-        0,
-        Math.min(1, Math.max(0, cosSim) * 0.35 + promptFit * 0.65 - avoidHits * 0.45)
-      );
+      // When only a virtual reference game exists (e.g., "games like ni no kuni"),
+      // rely directly on TF-IDF cosine similarity without zeroing via promptFit.
+      tasteMatch = hasExplicitTerms
+        ? Math.max(
+            0,
+            Math.min(
+              1,
+              Math.max(0, cosSim) * 0.35 + promptFit * 0.65 - avoidHits * 0.45
+            )
+          )
+        : Math.max(0, Math.min(1, Math.max(0, cosSim) - avoidHits * 0.45));
       matchedPromptTags = Array.from(new Set([...hitLabels, ...topOverlap])).slice(
         0,
         4
@@ -309,6 +318,15 @@ export function rankCandidatesWithMMR(options: RankOptions): {
       if (matchesSimilar) {
         graphHits += 1;
         pulledBy.push(loved.title);
+      }
+    }
+    for (const refGame of referenceGames) {
+      const matchesSimilar =
+        (g.igdbId != null && refGame.similarIgdbIds.includes(g.igdbId)) ||
+        (refGame.igdbId != null && g.similarIgdbIds.includes(refGame.igdbId));
+      if (matchesSimilar) {
+        graphHits += 0.9;
+        pulledBy.push(refGame.title);
       }
     }
     if (lovedGames.length === 0) {

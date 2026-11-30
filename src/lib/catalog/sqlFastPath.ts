@@ -785,7 +785,6 @@ export async function searchColdGamesFromSql(params: {
   sqlOffset: number;
   dataSourceMode: "postgres";
 }> {
-  const db = getDb();
   const rawQ = (params.q ?? "").trim();
   const hideSlop = params.hideSlop ?? true;
   const limit = Math.max(1, Math.min(200, params.limit ?? 30));
@@ -807,41 +806,27 @@ export async function searchColdGamesFromSql(params: {
       ? [asc(games.title), asc(games.id)]
       : [desc(games.effectiveQualityScore), asc(games.id)];
 
-  const useSqlOffset = !rawQ && offset >= 250;
+  const useSqlOffset = !rawQ || offset >= 250;
   const sqlOffset = useSqlOffset ? offset : 0;
   const candidateLimit = rawQ
-    ? Math.min(350, Math.max(limit + 80, 160))
-    : useSqlOffset
+    ? useSqlOffset
       ? Math.min(240, limit + 40)
-      : Math.min(350, Math.max(offset + limit + 60, 120));
+      : Math.min(350, Math.max(offset + limit + 60, 160))
+    : limit;
 
-  const [countRes, rows] = await Promise.all([
-    withTransientDbRetry(() =>
-      db
-        .select({
-          cnt: sql<number>`count(DISTINCT ${games.canonicalGameId})::int`,
-        })
-        .from(games)
-        .where(whereClause)
-    ),
-    withTransientDbRetry(() =>
-      db
-        .select(GAME_CATALOG_PROJECTION)
-        .from(games)
-        .where(whereClause)
-        .orderBy(...orderBy)
-        .limit(candidateLimit)
-        .offset(sqlOffset)
-    ),
-  ]);
+  const { rows, exactTotal } = await queryDeduplicatedPage(
+    whereClause,
+    orderBy,
+    candidateLimit,
+    sqlOffset
+  );
 
-  const totalExact = countRes[0]?.cnt ?? rows.length;
   const { pubRows, offerRows } = await hydratePublishersAndOffers(rows);
   const records = mapRawRowsToGameRecords(rows, pubRows, offerRows);
 
   return {
     candidates: records,
-    totalEligibleSql: totalExact,
+    totalEligibleSql: exactTotal,
     sqlOffset,
     dataSourceMode: "postgres",
   };
