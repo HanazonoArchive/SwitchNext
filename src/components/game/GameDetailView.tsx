@@ -1,12 +1,16 @@
 "use client";
 
+import { useRef } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { GameCard } from "@/components/GameCard";
 import { OverlayScrollArea } from "@/components/OverlayScroll";
 import { DossierDetailsAndMeters } from "@/components/dossier/DossierDetailsAndMeters";
 import { DossierHero } from "@/components/dossier/DossierHero";
-import { DossierOffersAndDlc } from "@/components/dossier/DossierOffersAndDlc";
+import {
+  DossierDlcCard,
+  DossierRegionalOffersCard,
+} from "@/components/dossier/DossierOffersAndDlc";
 import { DossierSummaryAndTags } from "@/components/dossier/DossierSummaryAndTags";
 import {
   buildDossierMetadata,
@@ -33,6 +37,7 @@ export function GameDetailView({
   initialFxRates?: FxRatesResponse | null;
 }) {
   const router = useRouter();
+  const scoreCardInnerRef = useRef<HTMLDivElement | null>(null);
   const {
     library,
     prefs,
@@ -136,8 +141,8 @@ export function GameDetailView({
             onLibraryAction={setLibraryStatus}
           />
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-7 space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <div className="lg:col-span-7 lg:col-start-1 lg:row-start-1 flex flex-col">
               <DossierSummaryAndTags
                 game={game}
                 descriptionParagraph={meta.descriptionParagraph}
@@ -160,22 +165,35 @@ export function GameDetailView({
                 perfText={meta.perfText}
                 distinctCaveat={meta.distinctCaveat}
               />
+            </div>
 
+            <div className="lg:col-span-7 lg:col-start-1 lg:row-start-2 flex flex-col">
               <DossierDetailsAndMeters
                 game={game}
                 scores={scores}
                 showTasteMatch={library.length > 0}
+                contentRef={scoreCardInnerRef}
               />
             </div>
 
-            <div className="lg:col-span-5">
-              <DossierOffersAndDlc
+            <div className="lg:col-span-5 lg:col-start-8 lg:row-start-1 flex flex-col">
+              <DossierRegionalOffersCard
                 game={gameWithResolvedOffers}
-                dlcs={dlcs}
-                isLoadingDlc={isLoadingDlc}
                 isLoadingLivePrices={isLoadingLivePrices}
                 countryCode={prefs.countryCode}
                 fxRates={fxRates}
+              />
+            </div>
+
+            <div className="lg:col-span-5 lg:col-start-8 lg:row-start-2 flex flex-col">
+              <DossierDlcCard
+                key={`${game.id}:${dlcs ? dlcs.length : "loading"}`}
+                game={gameWithResolvedOffers}
+                dlcs={dlcs}
+                isLoadingDlc={isLoadingDlc}
+                countryCode={prefs.countryCode}
+                fxRates={fxRates}
+                maxHeightTargetRef={scoreCardInnerRef}
               />
             </div>
           </div>

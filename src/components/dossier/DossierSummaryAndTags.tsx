@@ -88,7 +88,7 @@ export function DossierSummaryAndTags({
   }
 
   return (
-    <section className="rounded-md border border-[#252a34] bg-[#15181e] p-4 space-y-5">
+    <section className="flex-1 h-full rounded-md border border-[#252a34] bg-[#15181e] p-4 space-y-5">
       {game.isDiscountSpam && (
         <div className="flex items-start gap-2 rounded border border-[#c94a43]/50 bg-[#c94a43]/10 px-3 py-2 text-xs text-[#f0a49f]">
           <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />

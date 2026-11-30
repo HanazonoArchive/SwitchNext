@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { formatTrackRecordHint } from "@/components/dossier/dossierFormatters";
+import {
+  computeCollapsedDlcCount,
+  formatTrackRecordHint,
+} from "@/components/dossier/dossierFormatters";
 import { matchesDlcBaseTitle, normalizeGameTitle } from "@/lib/eshop/dlcLookup";
 
 describe("matchesDlcBaseTitle", () => {
@@ -51,5 +54,37 @@ describe("formatTrackRecordHint", () => {
     });
     expect(hint).toBe("Based on publisher reputation");
     expect(hint).not.toContain("0 monthly");
+  });
+});
+
+describe("computeCollapsedDlcCount", () => {
+  it("keeps all DLC rows opened when they fit within Score Breakdown height", () => {
+    expect(
+      computeCollapsedDlcCount({
+        rowHeights: [60, 60, 60, 60],
+        staticChromeHeight: 140,
+        targetHeight: 500,
+      })
+    ).toBeNull();
+  });
+
+  it("caps visible DLC rows when all rows exceed Score Breakdown height", () => {
+    expect(
+      computeCollapsedDlcCount({
+        rowHeights: [60, 60, 60, 60, 60, 60, 60],
+        staticChromeHeight: 140,
+        targetHeight: 400,
+      })
+    ).toBe(3);
+  });
+
+  it("never collapses a single DLC item", () => {
+    expect(
+      computeCollapsedDlcCount({
+        rowHeights: [120],
+        staticChromeHeight: 140,
+        targetHeight: 200,
+      })
+    ).toBeNull();
   });
 });

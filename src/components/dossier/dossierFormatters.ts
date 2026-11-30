@@ -238,3 +238,42 @@ export function buildDossierMetadata(
     distinctCaveat,
   };
 }
+
+/**
+ * Returns how many DLC rows fit inside the adjacent Score Breakdown card's height,
+ * or null when all rows fit opened without overflowing.
+ */
+export function computeCollapsedDlcCount(params: {
+  rowHeights: number[];
+  staticChromeHeight: number;
+  targetHeight: number;
+  toggleButtonAllowance?: number;
+}): number | null {
+  const {
+    rowHeights,
+    staticChromeHeight,
+    targetHeight,
+    toggleButtonAllowance = 42,
+  } = params;
+  if (rowHeights.length <= 1 || targetHeight <= 0) return null;
+
+  const totalRowsHeight = rowHeights.reduce((sum, h) => sum + h, 0);
+  if (staticChromeHeight + totalRowsHeight <= targetHeight + 1) {
+    return null;
+  }
+
+  const availableRowsHeight =
+    targetHeight - staticChromeHeight - toggleButtonAllowance;
+  let used = 0;
+  let fitCount = 0;
+  for (const h of rowHeights) {
+    if (used + h <= availableRowsHeight) {
+      used += h;
+      fitCount++;
+    } else {
+      break;
+    }
+  }
+
+  return Math.max(1, Math.min(fitCount, rowHeights.length - 1));
+}

@@ -2,12 +2,11 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { Check, ExternalLink, Heart, X } from "lucide-react";
+import { Check, Heart, X } from "lucide-react";
 import { getOptimizedCoverUrl } from "@/lib/coverUrl";
 import { formatPriceFromUsd, getEshopCountry } from "@/lib/currency";
 import { getDossierDisplayOffers } from "@/lib/pricing";
 import { isUnratedGame } from "@/lib/ratingStyle";
-import { toSafeHttpUrl } from "@/lib/security/inputSanitizer";
 import type { RatingVisualStyle } from "@/lib/ratingStyle";
 import type { GameRecord, LibraryStatus } from "@/lib/types";
 import { formatOriginLabel, formatTierLabel } from "./dossierFormatters";
@@ -75,25 +74,17 @@ export function DossierHero({
       : optimized;
 
   const selectedCountry = getEshopCountry(countryCode);
-  const { cheapestOffer, pricedOfferCount, allDelisted } =
-    getDossierDisplayOffers(game);
-  const cheapestUrl = toSafeHttpUrl(cheapestOffer?.eshopUrl ?? null);
-  const showDiscount =
-    cheapestOffer !== null &&
-    cheapestOffer.discountPct > 0 &&
-    !game.isDiscountSpam;
+  const { cheapestOffer, allDelisted } = getDossierDisplayOffers(game);
 
   const releaseYear = game.switchReleaseYear ?? game.firstReleaseYear;
   const tierLabel = formatTierLabel(game.productionTier);
-  const metaParts = [
-    game.publisherName || "Unknown",
-    releaseYear ? String(releaseYear) : null,
-    tierLabel !== "Standard" ? tierLabel : null,
-    game.releaseOrigin === "modern_port_or_remaster" ||
-    game.releaseOrigin === "retro_reissue"
-      ? formatOriginLabel(game.releaseOrigin)
-      : null,
-  ].filter(Boolean);
+  const typeSummary =
+    [
+      tierLabel !== "Standard" ? tierLabel : null,
+      formatOriginLabel(game.releaseOrigin),
+    ]
+      .filter(Boolean)
+      .join(" | ") || tierLabel;
 
   const formatBadges = [
     game.hasPhysical && { label: "Physical", className: "text-[#9ba3b0]" },
@@ -117,8 +108,8 @@ export function DossierHero({
 
   return (
     <section className="rounded-md border border-[#252a34] bg-[#15181e] p-4 sm:p-5">
-      <div className="flex flex-col md:flex-row gap-5 items-start">
-        <div className="relative w-full md:w-[320px] lg:w-[360px] aspect-video shrink-0 rounded border border-[#252a34] bg-[#0b0d11] overflow-hidden">
+      <div className="flex flex-col md:flex-row gap-5 md:items-stretch">
+        <div className="relative w-full md:w-[340px] lg:w-[400px] aspect-video shrink-0 rounded border border-[#252a34] bg-[#0b0d11] overflow-hidden">
           {coverSrc && failedUrl !== coverSrc ? (
             <Image
               src={coverSrc}
@@ -127,7 +118,7 @@ export function DossierHero({
               unoptimized
               loading="eager"
               decoding="async"
-              sizes="(max-width: 768px) 100vw, 360px"
+              sizes="(max-width: 768px) 100vw, 400px"
               onError={() => setFailedUrl(coverSrc)}
               className="object-cover"
             />
@@ -138,28 +129,38 @@ export function DossierHero({
           )}
         </div>
 
-        <div className="flex-1 min-w-0 flex flex-col justify-start gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <span
-              title={`${ratingTooltip} (${scoreSummary})`}
-              className={`shrink-0 inline-flex items-center justify-center min-w-10 h-10 px-2 rounded border font-mono tabular-nums text-base font-bold leading-none ${ratingStyle.badgeClass}`}
-            >
-              {ratingDisplay}
-            </span>
-            <div className="min-w-0">
-              <span className="block text-[11px] font-mono uppercase tracking-wider text-[#68707d]">
-                Game Title
+        <div className="flex-1 min-w-0 flex flex-col justify-between gap-3">
+          <div className="space-y-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span
+                title={`${ratingTooltip} (${scoreSummary})`}
+                className={`shrink-0 inline-flex items-center justify-center min-w-10 h-10 px-2 rounded border font-mono tabular-nums text-base font-bold leading-none ${ratingStyle.badgeClass}`}
+              >
+                {ratingDisplay}
               </span>
-              <h1 className="text-lg sm:text-xl font-semibold text-[#edeff2] leading-tight">
-                {game.title}
-              </h1>
+              <div className="min-w-0">
+                <span className="block text-[11px] font-mono uppercase tracking-wider text-[#68707d]">
+                  Game Title
+                </span>
+                <h1 className="text-lg sm:text-xl font-semibold text-[#edeff2] leading-tight">
+                  {game.title}
+                </h1>
+              </div>
             </div>
-          </div>
 
-          <div className="space-y-2">
-            <p className="text-xs text-[#9ba3b0]">
-              {metaParts.join(" | ")}
-            </p>
+            <dl className="grid grid-cols-[72px_1fr] gap-x-3 gap-y-1 text-xs">
+              <dt className="text-[#68707d]">Publisher</dt>
+              <dd className="text-[#edeff2] truncate">
+                {game.publisherName || "Unknown"}
+              </dd>
+              <dt className="text-[#68707d]">Year</dt>
+              <dd className="font-mono tabular-nums text-[#edeff2]">
+                {releaseYear ?? "TBA"}
+              </dd>
+              <dt className="text-[#68707d]">Type</dt>
+              <dd className="text-[#9ba3b0]">{typeSummary}</dd>
+            </dl>
+
             {formatBadges.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {formatBadges.map((b) => (
@@ -174,76 +175,48 @@ export function DossierHero({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 py-2.5 px-3 rounded border border-[#252a34] bg-[#0e1014] text-xs font-mono tabular-nums">
-            <div>
-              {cheapestOffer && cheapestOffer.priceUsdEquiv != null ? (
-                <span className="inline-flex items-center gap-2">
-                  <span className="text-sm font-semibold text-[#edeff2]">
-                    {formatPriceFromUsd(
-                      cheapestOffer.priceUsdEquiv,
-                      selectedCountry.countryCode,
-                      fxRates
-                    )}
-                  </span>
-                  {showDiscount && (
-                    <span className="px-1.5 py-0.5 rounded bg-[#3fb978]/15 text-[#3fb978] text-[10.5px]">
-                      -{cheapestOffer.discountPct}%
-                    </span>
-                  )}
-                  <span className="text-[11px] text-[#68707d]">
-                    {isLoadingLivePrices
-                      ? "Checking live..."
-                      : pricedOfferCount > 1
-                        ? `${cheapestOffer.region} eShop (cheapest of ${pricedOfferCount})`
-                        : `${cheapestOffer.region} eShop`}
-                  </span>
-                </span>
-              ) : (
-                <span className="text-[#9ba3b0]">
-                  {allDelisted ? "Delisted on eShop" : "No eShop price recorded"}
-                </span>
+          <div className="space-y-3">
+            {cheapestOffer && cheapestOffer.priceUsdEquiv != null ? (
+              <div className="text-base font-mono font-semibold tabular-nums text-[#edeff2]">
+                {formatPriceFromUsd(
+                  cheapestOffer.priceUsdEquiv,
+                  selectedCountry.countryCode,
+                  fxRates
+                )}
+              </div>
+            ) : (
+              <div className="text-xs font-mono text-[#68707d]">
+                {isLoadingLivePrices
+                  ? "Checking price..."
+                  : allDelisted
+                    ? "Delisted on eShop"
+                    : "No eShop price recorded"}
+              </div>
+            )}
+
+            <div className="grid grid-cols-3 gap-2">
+              {LIBRARY_ACTIONS.map(
+                ({ status, label, icon: Icon, activeClass, iconClass }) => {
+                  const isActive = libraryStatus === status;
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => onLibraryAction(game, status)}
+                      className={`inline-flex w-full items-center justify-center gap-1.5 px-3 py-2 rounded border text-xs font-medium transition-colors ${
+                        isActive
+                          ? activeClass
+                          : "border-[#252a34] bg-[#0e1014] hover:border-[#3c4454] text-[#edeff2]"
+                      }`}
+                    >
+                      <Icon className={`w-3.5 h-3.5 shrink-0 ${iconClass}`} />{" "}
+                      <span className="truncate">{label}</span>
+                    </button>
+                  );
+                }
               )}
             </div>
-
-            <span className="text-[#323947] hidden sm:inline">|</span>
-            <span className="text-[#9ba3b0]">
-              {game.hltbMainH ? `${game.hltbMainH}h Story` : "Playtime N/A"}
-            </span>
-            <span className="text-[#323947] hidden sm:inline">|</span>
-            <span className="text-[#9ba3b0]">{scoreSummary}</span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {cheapestUrl && (
-              <a
-                href={cheapestUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-[#c94a43] hover:bg-[#b53e38] text-xs font-medium text-white transition-colors"
-              >
-                View on eShop <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            )}
-            {LIBRARY_ACTIONS.map(
-              ({ status, label, icon: Icon, activeClass, iconClass }) => {
-                const isActive = libraryStatus === status;
-                return (
-                  <button
-                    key={status}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => onLibraryAction(game, status)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded border text-xs font-medium transition-colors ${
-                      isActive
-                        ? activeClass
-                        : "border-[#252a34] bg-[#0e1014] hover:border-[#3c4454] text-[#edeff2]"
-                    }`}
-                  >
-                    <Icon className={`w-3.5 h-3.5 ${iconClass}`} /> {label}
-                  </button>
-                );
-              }
-            )}
           </div>
         </div>
       </div>

@@ -127,10 +127,12 @@ export function DossierDetailsAndMeters({
   game,
   scores,
   showTasteMatch = true,
+  contentRef,
 }: {
   game: GameRecord;
   scores: ScoreBreakdown | null;
   showTasteMatch?: boolean;
+  contentRef?: React.RefObject<HTMLDivElement | null>;
 }) {
   const unrated = isUnratedGame(game);
   const gemHint = scores
@@ -143,46 +145,48 @@ export function DossierDetailsAndMeters({
     : "";
 
   return (
-    <section className="rounded-md border border-[#252a34] bg-[#15181e] p-4 space-y-5">
-      {scores && (
-        <div className="space-y-3.5">
-          <SectionLabel>Score Breakdown</SectionLabel>
-          {showTasteMatch && (
+    <section className="flex-1 h-full rounded-md border border-[#252a34] bg-[#15181e] p-4">
+      <div ref={contentRef} className="space-y-5">
+        {scores && (
+          <div className="space-y-3.5">
+            <SectionLabel>Score Breakdown</SectionLabel>
+            {showTasteMatch && (
+              <MeterRow
+                label="Taste Match"
+                value={scores.tasteMatch}
+                hint={
+                  scores.matchedTags.length > 0
+                    ? `Fits your preferences: ${scores.matchedTags.map(formatTag).join(", ")}`
+                    : "How closely this game matches your library and filters"
+                }
+              />
+            )}
             <MeterRow
-              label="Taste Match"
-              value={scores.tasteMatch}
+              label="Overall Rating"
+              value={unrated ? null : game.effectiveQualityScore}
               hint={
-                scores.matchedTags.length > 0
-                  ? `Fits your preferences: ${scores.matchedTags.map(formatTag).join(", ")}`
-                  : "How closely this game matches your library and filters"
+                unrated
+                  ? "Not enough critic or player reviews yet"
+                  : `Critics ${game.criticScore ?? "—"}/100 (${game.criticCount} reviews) | Players ${game.userScore ?? "—"}/100 (${game.userCount.toLocaleString()})${
+                      game.postLaunchRedemption ? " | Improved with updates" : ""
+                    }`
               }
             />
-          )}
-          <MeterRow
-            label="Overall Rating"
-            value={unrated ? null : game.effectiveQualityScore}
-            hint={
-              unrated
-                ? "Not enough critic or player reviews yet"
-                : `Critics ${game.criticScore ?? "—"}/100 (${game.criticCount} reviews) | Players ${game.userScore ?? "—"}/100 (${game.userCount.toLocaleString()})${
-                    game.postLaunchRedemption ? " | Improved with updates" : ""
-                  }`
-            }
-          />
-          <MeterRow
-            label="Track Record"
-            value={game.craftLegitimacyScore}
-            hint={formatTrackRecordHint(game)}
-          />
-          <MeterRow
-            label="Hidden Gem"
-            value={unrated ? null : scores.hiddenGem}
-            hint={gemHint}
-          />
-        </div>
-      )}
+            <MeterRow
+              label="Track Record"
+              value={game.craftLegitimacyScore}
+              hint={formatTrackRecordHint(game)}
+            />
+            <MeterRow
+              label="Hidden Gem"
+              value={unrated ? null : scores.hiddenGem}
+              hint={gemHint}
+            />
+          </div>
+        )}
 
-      <DossierDetailsTable game={game} />
+        <DossierDetailsTable game={game} />
+      </div>
     </section>
   );
 }
