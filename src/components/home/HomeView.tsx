@@ -26,32 +26,32 @@ import type { DiscoverFilters, DiscoverResponse } from "@/lib/types";
 
 const QUICK_EXPLORE_LINKS = [
   {
-    label: "All Ranked Games",
-    hint: "Full catalog with zero shelf overlap",
+    label: "All Games",
+    hint: "Explore the Switch catalog",
     href: buildBrowseUrl({ filters: { ...DEFAULT_FILTERS, mode: "balanced" } }),
     Icon: Compass,
   },
   {
     label: "Best Value & Sales",
-    hint: "Active eShop deals excluding spam",
+    hint: "Current eShop discounts",
     href: buildBrowseUrl({ filters: { ...DEFAULT_FILTERS, mode: "on_sale" } }),
     Icon: Tag,
   },
   {
     label: "Top Rated",
-    hint: "Critics & players 80+ score tier",
+    hint: "Highest rated titles",
     href: buildBrowseUrl({ filters: { ...DEFAULT_FILTERS, mode: "top_rated" } }),
     Icon: Trophy,
   },
   {
     label: "Hidden Gems",
-    hint: "Underrated cult Switch standouts",
+    hint: "Well-reviewed indie & niche picks",
     href: buildBrowseUrl({ filters: { ...DEFAULT_FILTERS, mode: "hidden_gems" } }),
     Icon: Gem,
   },
   {
-    label: "Switch 2 Editions",
-    hint: "Enhanced & Switch 2 lineup",
+    label: "Switch 2",
+    hint: "Switch 2 games & upgrades",
     href: buildBrowseUrl({ filters: { ...DEFAULT_FILTERS, consoleTarget: "switch2" } }),
     Icon: Sparkles,
   },
@@ -116,22 +116,22 @@ export function HomeView({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1">
                 <span className="inline-block text-[11px] font-mono uppercase tracking-wider text-[#c94a43]">
-                  Curated Discovery
+                  Discover
                 </span>
                 <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-[#edeff2]">
                   {library.length > 0
-                    ? "Picks Calibrated From Your Library"
-                    : "Standout Switch & Switch 2 Highlights"}
+                    ? "Picks Based on Your Library"
+                    : "Switch & Switch 2 Picks"}
                 </h1>
                 <p className="text-xs text-[#9ba3b0]">
-                  Hand-picked carousels updated from verified eShop pricing, review consensus, and your saved taste.
+                  Browse highlights by ratings, eShop prices, and what you like.
                 </p>
               </div>
               <Link
                 href="/browse"
                 className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded text-xs font-medium bg-[#c94a43] hover:bg-[#b53e38] text-white transition-colors self-start sm:self-auto"
               >
-                Open Full Browser <ArrowRight className="w-3.5 h-3.5" />
+                Browse Games <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
 
@@ -220,8 +220,8 @@ export function HomeView({
               </h2>
               <p className="text-xs text-[#68707d]">
                 {totalCatalogCount > 0
-                  ? `Explore ${totalCatalogCount.toLocaleString()} verified Nintendo Switch & Switch 2 titles with filters, deals, and sorting.`
-                  : "Explore verified Nintendo Switch & Switch 2 games with filters, deals, and sorting."}
+                  ? `Explore ${totalCatalogCount.toLocaleString()} Switch & Switch 2 titles with filters, deals, and sorting.`
+                  : "Explore Switch & Switch 2 games with filters, deals, and sorting."}
               </p>
             </div>
             <Link
