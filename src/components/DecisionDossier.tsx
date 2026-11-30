@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { animate, createScope } from "animejs";
 import { X } from "lucide-react";
 import { DEFAULT_COUNTRY_CODE, DEFAULT_USD_FX_RATES } from "@/lib/currency";
+import { getRatingStyle } from "@/lib/ratingStyle";
 import { sanitizeEnglishTags } from "@/lib/tags";
 import type {
   DlcItem,
@@ -297,6 +298,8 @@ export function DecisionDossier({
         : null);
 
   const perfText = formatPerfLabel(game.switchPerfTier);
+  const ratingDisplay = Math.round(game.effectiveQualityScore);
+  const ratingStyle = getRatingStyle(ratingDisplay);
   const rawCaveat = curatedNote?.caveat?.trim() || game.postLaunchNote || null;
   const distinctCaveat =
     rawCaveat &&
@@ -326,19 +329,27 @@ export function DecisionDossier({
         onClick={(e) => e.stopPropagation()}
         className="relative z-10 w-full max-w-lg h-full bg-[#15181e] border-l border-[#252a34] flex flex-col"
       >
-        <div className="shrink-0 z-10 flex items-center justify-between px-5 py-3.5 bg-[#15181e]/95 border-b border-[#252a34] backdrop-blur-sm">
-          <div>
-            <span className="text-[11px] font-mono uppercase tracking-wider text-[#68707d]">
-              Game Title
+        <div className="shrink-0 z-10 flex items-center justify-between gap-3 px-5 py-3.5 bg-[#15181e]/95 border-b border-[#252a34] backdrop-blur-sm">
+          <div className="flex items-center gap-3 min-w-0">
+            <span
+              title="Weighted critic and player rating out of 100"
+              className={`shrink-0 inline-flex items-center justify-center min-w-10 h-10 px-2 rounded border font-mono tabular-nums text-base font-bold leading-none ${ratingStyle.badgeClass}`}
+            >
+              {ratingDisplay}
             </span>
-            <h2 className="text-base font-semibold text-[#edeff2] line-clamp-1">
-              {game.title}
-            </h2>
+            <div className="min-w-0">
+              <span className="block text-[11px] font-mono uppercase tracking-wider text-[#68707d]">
+                Game Title
+              </span>
+              <h2 className="text-base font-semibold text-[#edeff2] line-clamp-1">
+                {game.title}
+              </h2>
+            </div>
           </div>
           <button
             type="button"
             onClick={handleAnimatedClose}
-            className="p-1.5 rounded hover:bg-[#1c2028] text-[#9ba3b0] hover:text-[#edeff2] transition-colors"
+            className="shrink-0 p-1.5 rounded hover:bg-[#1c2028] text-[#9ba3b0] hover:text-[#edeff2] transition-colors"
           >
             <X className="w-4 h-4" />
           </button>

@@ -2,53 +2,46 @@
 
 import type { ViewMode } from "@/lib/types";
 
-export function DiscoverySkeleton({ viewMode }: { viewMode: ViewMode }) {
-  if (viewMode === "list") {
-    return (
-      <div
-        className="flex flex-col gap-2.5"
-        aria-busy="true"
-        aria-label="Loading games"
-      >
-        {Array.from({ length: 8 }).map((_, idx) => (
-          <div
-            key={idx}
-            className="h-24 rounded-md border border-[#252a34] bg-[#15181e]"
-          />
-        ))}
-      </div>
-    );
-  }
+const SKELETON_LAYOUTS: Record<
+  ViewMode,
+  { gridClass: string; itemClass: string; count: number }
+> = {
+  list: {
+    gridClass: "flex flex-col gap-2.5",
+    itemClass: "h-[88px]",
+    count: 10,
+  },
+  detailed: {
+    gridClass: "grid grid-cols-1 xl:grid-cols-2 gap-4",
+    itemClass: "h-[214px]",
+    count: 8,
+  },
+  tile: {
+    gridClass:
+      "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5",
+    itemClass: "h-[285px]",
+    count: 16,
+  },
+};
 
-  if (viewMode === "detailed") {
-    return (
-      <div
-        className="grid grid-cols-1 2xl:grid-cols-2 gap-3.5"
-        aria-busy="true"
-        aria-label="Loading games"
-      >
-        {Array.from({ length: 6 }).map((_, idx) => (
-          <div
-            key={idx}
-            className="h-44 rounded-md border border-[#252a34] bg-[#15181e]"
-          />
-        ))}
-      </div>
-    );
-  }
+export function DiscoverySkeleton({ viewMode }: { viewMode: ViewMode }) {
+  const { gridClass, itemClass, count } = SKELETON_LAYOUTS[viewMode];
 
   return (
-    <div
-      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5"
-      aria-busy="true"
-      aria-label="Loading games"
-    >
-      {Array.from({ length: 12 }).map((_, idx) => (
-        <div
-          key={idx}
-          className="h-[285px] rounded-md border border-[#252a34] bg-[#15181e]"
-        />
-      ))}
+    <div aria-busy="true" aria-label="Loading games" className="space-y-3">
+      <div className="flex items-center gap-2 text-xs text-[#9ba3b0]">
+        <span className="inline-block w-2 h-2 rounded-full bg-[#c94a43] animate-pulse" />
+        <span>Loading matching games...</span>
+      </div>
+      <div className={gridClass}>
+        {Array.from({ length: count }).map((_, idx) => (
+          <div
+            key={idx}
+            style={{ animationDelay: `${(idx % 5) * 90}ms` }}
+            className={`${itemClass} rounded-md border border-[#252a34] skeleton-shimmer`}
+          />
+        ))}
+      </div>
     </div>
   );
 }

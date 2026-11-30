@@ -21,6 +21,12 @@ import {
   isJpDlcOrAddonBundleTitle,
 } from "../../../../scripts/sync/sources/eshop";
 import { isEnglishTag, sanitizeEnglishTags } from "@/lib/tags";
+import {
+  safePublicApiError,
+  sanitizeTextInput,
+  toSafeHttpUrl,
+} from "@/lib/security/inputSanitizer";
+import { escapeLikePattern } from "@/lib/catalog/sqlFastPath";
 
 const fixtureCatalog = getSeedCatalog();
 const fixtureGamesRows = fixtureCatalog.map((g) => ({
@@ -606,6 +612,34 @@ describe("API Route Integration Tests", () => {
     for (const r of physData.browseResults) {
       expect(r.game.hasPhysical).toBe(true);
     }
+
+    // Modes enforce their constraints cleanly even without mutating sidebar fields
+    const shortOnlyRes = await discoverPost(
+      new Request("http://localhost:3000/api/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.13" },
+        body: JSON.stringify({
+          filters: {
+            consoleTarget: "switch1",
+            mode: "short_picks",
+            genre: "Adventure",
+            hideSlop: false,
+            originFilter: "all",
+          },
+          library: [],
+          page: 1,
+          pageSize: 12,
+        }),
+      })
+    );
+    expect(shortOnlyRes.status).toBe(200);
+    const shortOnlyData = (await shortOnlyRes.json()) as DiscoverResponse;
+    for (const r of shortOnlyData.browseResults) {
+      if (r.game.hltbMainH != null) {
+        expect(r.game.hltbMainH).toBeLessThanOrEqual(20);
+      }
+      expect(r.game.genres.some((g) => g.toLowerCase().includes("adventure"))).toBe(true);
+    }
   });
 
   it("sanitizeEnglishTags translates Russian tags and filters non-English scripts cleanly", () => {
@@ -621,5 +655,157 @@ describe("API Route Integration Tests", () => {
     expect(isEnglishTag("Action")).toBe(true);
     expect(isEnglishTag("Экшен")).toBe(false);
     expect(isEnglishTag("日本語")).toBe(false);
+  });
+
+  it("blocks dangerous input payloads, unsafe URLs, non-Japanese translate spam, and SQL schema error leaks", async () => {
+    // Injection / HTML payloads inside structured identifier and genre fields are rejected (400)
+    const poisonedIdRes = await discoverPost(
+      new Request("http://localhost:3000/api/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.21" },
+        body: JSON.stringify({
+          filters: { consoleTarget: "switch1", mode: "balanced" },
+          library: [
+            {
+              gameId: 1,
+              canonicalGameId: "tid:1'; DROP TABLE games;--",
+              title: "Test",
+              status: "loved",
+            },
+          ],
+        }),
+      })
+    );
+    expect(poisonedIdRes.status).toBe(400);
+
+    const poisonedGenreRes = await discoverPost(
+      new Request("http://localhost:3000/api/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.22" },
+        body: JSON.stringify({
+          filters: {
+            consoleTarget: "switch1",
+            mode: "balanced",
+            genres: ["<script>alert(1)</script>"],
+          },
+          library: [],
+        }),
+      })
+    );
+    expect(poisonedGenreRes.status).toBe(400);
+
+    // Oversized JSON payload returns 413 cleanly
+    const hugeBody = JSON.stringify({
+      filters: { consoleTarget: "switch1", prompt: "x".repeat(70_000) },
+    });
+    const hugeRes = await discoverPost(
+      new Request("http://localhost:3000/api/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.23" },
+        body: hugeBody,
+      })
+    );
+    expect(hugeRes.status).toBe(413);
+
+    // /api/translate blocks non-Japanese payloads from abusing upstream or cache
+    const nonJpTranslate = await translatePost(
+      new Request("http://localhost:3000/api/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.24" },
+        body: JSON.stringify({ text: "SELECT * FROM games; -- spam" }),
+      })
+    );
+    expect(nonJpTranslate.status).toBe(400);
+
+    // Unknown extra fields, unknown query params, and non-JSON Content-Type are blocked cleanly (400)
+    const unknownKeyRes = await discoverPost(
+      new Request("http://localhost:3000/api/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.25" },
+        body: JSON.stringify({
+          filters: { consoleTarget: "switch1", mode: "balanced" },
+          library: [],
+          adminOverride: true,
+        }),
+      })
+    );
+    expect(unknownKeyRes.status).toBe(400);
+
+    const nonJsonCtRes = await discoverPost(
+      new Request("http://localhost:3000/api/discover", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain", "x-forwarded-for": "10.0.0.26" },
+        body: JSON.stringify({ filters: { consoleTarget: "switch1" } }),
+      })
+    );
+    expect(nonJsonCtRes.status).toBe(400);
+
+    const unknownGamesParam = await gamesGet(
+      new NextRequest("http://localhost:3000/api/games?q=Zelda&inject=1")
+    );
+    expect(unknownGamesParam.status).toBe(400);
+
+    const unknownDlcParam = await dlcGet(
+      new Request("http://localhost:3000/api/dlc?title=Zelda&bypass=true")
+    );
+    expect(unknownDlcParam.status).toBe(400);
+
+    const unknownFxParam = await fxGet(
+      new Request("http://localhost:3000/api/fx?override=1")
+    );
+    expect(unknownFxParam.status).toBe(400);
+
+    // URL & text sanitizers strip control chars and reject non-http(s) or untrusted hosts
+    expect(sanitizeTextInput("Hello\u0000\u0007   World", 50)).toBe("Hello World");
+    expect(toSafeHttpUrl("javascript:alert(1)")).toBeNull();
+    expect(toSafeHttpUrl("https://evil.example.com/eshop", ["nintendo.com"])).toBeNull();
+    expect(toSafeHttpUrl("https://www.nintendo.com/en-gb/test", ["nintendo.com"])).toBe(
+      "https://www.nintendo.com/en-gb/test"
+    );
+
+    // Error sanitizer hides raw Drizzle SQL query strings from HTTP clients
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const publicMsg = safePublicApiError(
+        "[test]",
+        new Error('Failed query: select "id", "search_tsv" from "games"'),
+        "Catalog service is temporarily unavailable."
+      );
+      expect(publicMsg).toBe("Catalog service is temporarily unavailable.");
+      expect(publicMsg).not.toContain("select");
+      expect(publicMsg).not.toContain("games");
+    } finally {
+      errSpy.mockRestore();
+    }
+
+    // Supports deep catalog pagination (pages 200-210+) while still rejecting extreme bounds
+    const page205Res = await discoverPost(
+      new Request("http://localhost:3000/api/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.27" },
+        body: JSON.stringify({
+          filters: { consoleTarget: "switch1", mode: "all" },
+          library: [],
+          page: 205,
+        }),
+      })
+    );
+    expect(page205Res.status).toBe(200);
+
+    const extremePageRes = await discoverPost(
+      new Request("http://localhost:3000/api/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.28" },
+        body: JSON.stringify({
+          filters: { consoleTarget: "switch1", mode: "all" },
+          library: [],
+          page: 1001,
+        }),
+      })
+    );
+    expect(extremePageRes.status).toBe(400);
+
+    // Escapes SQL LIKE wildcards so malicious %/_ search input cannot cause wildcard DoS
+    expect(escapeLikePattern("100%_test\\path")).toBe("100\\%\\_test\\\\path");
   });
 });

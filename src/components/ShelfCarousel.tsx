@@ -56,7 +56,10 @@ export function ShelfCarousel({
   const scrollByDirection = (dir: -1 | 1) => {
     const el = trackRef.current;
     if (!el) return;
-    const step = Math.max(280, Math.round(el.clientWidth * 0.78));
+    const step =
+      el.clientWidth >= 600
+        ? el.clientWidth + 14
+        : Math.max(260, Math.round(el.clientWidth * 0.85));
     el.scrollBy({ left: dir * step, behavior: "smooth" });
   };
 
@@ -109,7 +112,7 @@ export function ShelfCarousel({
         {picks.map((pick) => (
           <div
             key={pick.game.id}
-            className="w-[265px] sm:w-[285px] shrink-0 snap-start flex"
+            className="w-[82%] sm:w-[calc((100%-0.875rem)/2)] lg:w-[calc((100%-2.625rem)/4)] shrink-0 snap-start flex"
           >
             <GameCard
               game={pick.game}

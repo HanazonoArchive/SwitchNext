@@ -1,56 +1,13 @@
 "use client";
 
 import { LayoutGrid, List, RefreshCw, Rows3 } from "lucide-react";
-import {
-  DEFAULT_FILTERS,
-  DISCOVERY_MODES,
-  SORT_OPTIONS,
-} from "@/lib/storage/catalogConstants";
+import { DISCOVERY_MODES, SORT_OPTIONS } from "@/lib/storage/catalogConstants";
 import type {
   DiscoverFilters,
-  DiscoveryMode,
   SortOrder,
   ViewMode,
 } from "@/lib/types";
 import { StyledSelect } from "../controls/StyledSelect";
-
-function applyModePreset(
-  prev: DiscoverFilters,
-  modeId: DiscoveryMode
-): DiscoverFilters {
-  if (modeId === "all") {
-    return {
-      ...DEFAULT_FILTERS,
-      consoleTarget: prev.consoleTarget,
-      prompt: prev.prompt,
-      mode: "all",
-      hideSlop: false,
-      hideCloud: false,
-      originFilter: "all",
-    };
-  }
-  return {
-    ...prev,
-    mode: modeId,
-    hideSlop: prev.mode === "all" ? true : prev.hideSlop,
-    hideCloud: prev.mode === "all" ? true : prev.hideCloud,
-    originFilter:
-      prev.mode === "all" ? "modern_and_remasters" : prev.originFilter,
-    consoleTarget:
-      modeId === "switch2_picks"
-        ? "switch2"
-        : prev.mode === "switch2_picks"
-          ? "switch1"
-          : prev.consoleTarget,
-    maxHours: modeId === "short_picks" ? 20 : null,
-    minScore: modeId === "top_rated" ? 80 : null,
-    onSaleOnly: modeId === "on_sale",
-    coopOnly: modeId === "coop_party",
-    requireDemo: modeId === "free_demos",
-    formatFilter: modeId === "physical_editions" ? "physical" : "any",
-    regionFilter: modeId === "import_exclusives" ? "JP_EXCLUSIVE" : "ALL",
-  };
-}
 
 export function ModeToolbar({
   filters,
@@ -84,7 +41,9 @@ export function ModeToolbar({
                   key={m.id}
                   type="button"
                   onClick={() =>
-                    onUpdateFilters((prev) => applyModePreset(prev, m.id))
+                    onUpdateFilters((prev) =>
+                      prev.mode === m.id ? prev : { ...prev, mode: m.id }
+                    )
                   }
                   className={`px-3 py-1.5 text-xs rounded border transition-colors ${
                     filters.mode === m.id

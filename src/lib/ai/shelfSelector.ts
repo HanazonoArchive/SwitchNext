@@ -10,6 +10,7 @@ import type {
 import {
   buildFallbackShelves,
   getModeHighlight,
+  getTargetShelfSize,
   toCuratedPick,
 } from "./fallbackShelves";
 
@@ -155,11 +156,12 @@ export async function curateWithDeepSeek(params: {
     );
     if (!parsed.success) throw new Error("Invalid ID selection payload");
 
+    const targetPerShelf = getTargetShelfSize(ranked.length);
     const seenIds = new Set<number>();
     const mapIds = (ids: number[], shelfName: string): CuratedPick[] => {
       const picks: CuratedPick[] = [];
       for (const id of ids) {
-        if (seenIds.has(id)) continue;
+        if (seenIds.has(id) || picks.length >= targetPerShelf) continue;
         const found = byId.get(id);
         if (!found) continue;
         seenIds.add(id);
@@ -168,8 +170,31 @@ export async function curateWithDeepSeek(params: {
       return picks;
     };
 
+    const fillToTarget = (
+      picks: CuratedPick[],
+      pool: RankedGame[],
+      shelfName: string
+    ) => {
+      for (const item of pool) {
+        if (picks.length >= targetPerShelf) break;
+        if (seenIds.has(item.game.id)) continue;
+        seenIds.add(item.game.id);
+        picks.push(toCuratedPick(item, shelfName, modeHighlight));
+      }
+    };
+
     const bestPicks = mapIds(parsed.data.best_ids, "Best Match For Your Profile");
+    fillToTarget(bestPicks, ranked, "Best Match For Your Profile");
+
     const gemPicks = mapIds(parsed.data.gem_ids, "Overlooked Gems");
+    fillToTarget(
+      gemPicks,
+      [...ranked]
+        .filter((r) => r.game.hiddenGemScore >= 0.25)
+        .sort((a, b) => b.game.hiddenGemScore - a.game.hiddenGemScore),
+      "Overlooked Gems"
+    );
+
     const shelves: DiscoverResponse["shelves"] = [];
 
     if (bestPicks.length > 0) {
@@ -189,7 +214,7 @@ export async function curateWithDeepSeek(params: {
 
     const valueRemaining = ranked
       .filter((r) => !seenIds.has(r.game.id))
-      .slice(0, 8)
+      .slice(0, targetPerShelf)
       .map((r) => toCuratedPick(r, "Strong Alternatives & Value", modeHighlight));
 
     if (valueRemaining.length > 0) {

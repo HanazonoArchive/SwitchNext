@@ -55,15 +55,10 @@ export function GameCardTile({
         <div className="flex items-center justify-between gap-3 text-[11.5px] font-mono tabular-nums pt-1.5 border-t border-[#252a34]">
           <div className="flex items-center gap-1.5 text-[#9ba3b0] min-w-0 truncate">
             <span
-              className="inline-flex items-center gap-1.5 shrink-0"
               title="Weighted critic and player rating out of 100"
+              className={`inline-flex items-center px-1.5 py-0.5 rounded border font-bold leading-none shrink-0 ${vm.ratingStyle.badgeClass}`}
             >
-              <span>Rating</span>
-              <span
-                className={`inline-flex items-center px-1.5 py-0.5 rounded border font-bold leading-none ${vm.ratingStyle.badgeClass}`}
-              >
-                {vm.ratingDisplay}
-              </span>
+              {vm.ratingDisplay}
             </span>
             <span className="text-[#323947]">|</span>
             <span title="Estimated main story completion time">

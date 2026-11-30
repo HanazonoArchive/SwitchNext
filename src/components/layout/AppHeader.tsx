@@ -75,6 +75,7 @@ export function AppHeader({
           <input
             ref={searchInputRef}
             type="text"
+            maxLength={240}
             value={promptDraft}
             onChange={(e) => onPromptDraftChange(e.target.value)}
             placeholder="Search title, ID, acronym (BOTW), keywords, or ask... (⌘K)"

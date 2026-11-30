@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { getCachedJson, setCachedJson } from "./rateLimit";
+import { sanitizeTextInput } from "./security/inputSanitizer";
 
 async function fetchGoogleFreeTranslate(text: string): Promise<string | null> {
   try {
@@ -45,7 +46,7 @@ export async function translateJapaneseToEnglish(text: string): Promise<{
   translated: string | null;
   cached: boolean;
 }> {
-  const cleaned = text.trim();
+  const cleaned = sanitizeTextInput(text, 2000, { allowNewlines: true });
   if (!cleaned) return { translated: null, cached: false };
 
   const cacheKey = `tr:${createHash("sha256").update(cleaned).digest("hex")}`;

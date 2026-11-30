@@ -118,7 +118,8 @@ function mapEuDocToDlcItem(d: EuDlcSolrDoc): DlcItem | null {
         : null,
     discountPct: disc,
     priceFormatted: formatGbp(effective),
-    eshopUrl: d.url ? `https://www.nintendo.com${d.url}` : null,
+    eshopUrl:
+      d.url && d.url.startsWith("/") ? `https://www.nintendo.com${d.url}` : null,
     excerpt: d.excerpt?.trim() || null,
   };
 }

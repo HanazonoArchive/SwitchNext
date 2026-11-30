@@ -2,6 +2,7 @@
 
 import { ExternalLink } from "lucide-react";
 import { formatPriceFromUsd, getEshopCountry } from "@/lib/currency";
+import { toSafeHttpUrl } from "@/lib/security/inputSanitizer";
 import type { DlcItem, GameRecord } from "@/lib/types";
 
 export function DossierOffersAndDlc({
@@ -18,6 +19,8 @@ export function DossierOffersAndDlc({
   fxRates: Record<string, number>;
 }) {
   const selectedCountry = getEshopCountry(countryCode);
+  const safeWikipediaUrl = toSafeHttpUrl(game.wikipediaUrl);
+  const safeIgdbUrl = toSafeHttpUrl(game.igdbUrl);
 
   return (
     <>
@@ -40,40 +43,43 @@ export function DossierOffersAndDlc({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#252a34] bg-[#0e1014]">
-              {game.offers.map((o) => (
-                <tr key={o.region}>
-                  <td className="py-2 px-3 text-[#edeff2]">{o.region}</td>
-                  <td className="py-2 px-3 text-[#9ba3b0]">
-                    {o.salesStatus}
-                    {o.discountPct > 0 && !game.isDiscountSpam
-                      ? ` (-${o.discountPct}%)`
-                      : ""}
-                  </td>
-                  <td className="py-2 px-3 text-[#edeff2]">
-                    {o.priceUsdEquiv != null
-                      ? formatPriceFromUsd(
-                          o.priceUsdEquiv,
-                          selectedCountry.countryCode,
-                          fxRates
-                        )
-                      : "—"}
-                  </td>
-                  <td className="py-2 px-3">
-                    {o.eshopUrl ? (
-                      <a
-                        href={o.eshopUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[#9ba3b0] hover:text-[#edeff2]"
-                      >
-                        eShop <ExternalLink className="w-3 h-3" />
-                      </a>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {game.offers.map((o) => {
+                const safeOfferUrl = toSafeHttpUrl(o.eshopUrl);
+                return (
+                  <tr key={o.region}>
+                    <td className="py-2 px-3 text-[#edeff2]">{o.region}</td>
+                    <td className="py-2 px-3 text-[#9ba3b0]">
+                      {o.salesStatus}
+                      {o.discountPct > 0 && !game.isDiscountSpam
+                        ? ` (-${o.discountPct}%)`
+                        : ""}
+                    </td>
+                    <td className="py-2 px-3 text-[#edeff2]">
+                      {o.priceUsdEquiv != null
+                        ? formatPriceFromUsd(
+                            o.priceUsdEquiv,
+                            selectedCountry.countryCode,
+                            fxRates
+                          )
+                        : "—"}
+                    </td>
+                    <td className="py-2 px-3">
+                      {safeOfferUrl ? (
+                        <a
+                          href={safeOfferUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[#9ba3b0] hover:text-[#edeff2]"
+                        >
+                          eShop <ExternalLink className="w-3 h-3" />
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -139,11 +145,11 @@ export function DossierOffersAndDlc({
                       )}
                     </td>
                     <td className="py-2 px-3 whitespace-nowrap">
-                      {dlc.eshopUrl ? (
+                      {toSafeHttpUrl(dlc.eshopUrl) ? (
                         <a
-                          href={dlc.eshopUrl}
+                          href={toSafeHttpUrl(dlc.eshopUrl)!}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-[#9ba3b0] hover:text-[#edeff2]"
                         >
                           eShop <ExternalLink className="w-3 h-3" />
@@ -161,21 +167,21 @@ export function DossierOffersAndDlc({
       </div>
 
       <div className="pt-2 border-t border-[#252a34] flex flex-wrap gap-2">
-        {game.wikipediaUrl && (
+        {safeWikipediaUrl && (
           <a
-            href={game.wikipediaUrl}
+            href={safeWikipediaUrl}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono border border-[#252a34] rounded bg-[#1c2028] hover:border-[#3c4454] text-[#edeff2]"
           >
             Wikipedia <ExternalLink className="w-3 h-3" />
           </a>
         )}
-        {game.igdbUrl && (
+        {safeIgdbUrl && (
           <a
-            href={game.igdbUrl}
+            href={safeIgdbUrl}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono border border-[#252a34] rounded bg-[#1c2028] hover:border-[#3c4454] text-[#edeff2]"
           >
             IGDB <ExternalLink className="w-3 h-3" />

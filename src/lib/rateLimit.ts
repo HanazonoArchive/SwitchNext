@@ -6,6 +6,8 @@ import type { DiscoverFilters, DiscoverResponse, LibraryEntry } from "./types";
 
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 150;
+const MAX_IP_BUCKETS = 2000;
+const MAX_MEMORY_CACHE_ENTRIES = 500;
 
 const ipBuckets = new Map<string, number[]>();
 const memoryJsonCache = new Map<
@@ -47,19 +49,25 @@ export async function getCachedJson<T>(cacheKey: string): Promise<T | null> {
   return null;
 }
 
+/**
+ * Stores a cached payload in bounded in-memory LRU, and optionally persists it
+ * into Neon `discover_cache` ONLY when `persistInDb` is true (to prevent untrusted
+ * fuzzing inputs from bloating or poisoning the database).
+ */
 export async function setCachedJson<T>(
   cacheKey: string,
   payload: T,
-  ttlHours = 24
+  ttlHours = 24,
+  persistInDb = true
 ): Promise<void> {
   const expiresMs = Date.now() + ttlHours * 3600 * 1000;
   memoryJsonCache.set(cacheKey, { payload, expiresAt: expiresMs });
-  if (memoryJsonCache.size > 500) {
+  if (memoryJsonCache.size > MAX_MEMORY_CACHE_ENTRIES) {
     const firstKey = memoryJsonCache.keys().next().value;
     if (firstKey) memoryJsonCache.delete(firstKey);
   }
 
-  if (!isDatabaseConfigured()) return;
+  if (!persistInDb || !isDatabaseConfigured()) return;
 
   try {
     await getDb()
@@ -81,16 +89,19 @@ export async function setCachedJson<T>(
   }
 }
 
-export function checkIpRateLimit(ip: string): {
+export function checkIpRateLimit(
+  ip: string,
+  maxRequests = MAX_REQUESTS_PER_WINDOW
+): {
   allowed: boolean;
   remaining: number;
   retryAfterSec: number;
 } {
   const now = Date.now();
-  const key = ip || "anonymous";
+  const key = (ip || "anonymous").slice(0, 96);
   const prev = (ipBuckets.get(key) ?? []).filter((ts) => now - ts < WINDOW_MS);
 
-  if (prev.length >= MAX_REQUESTS_PER_WINDOW) {
+  if (prev.length >= maxRequests) {
     const oldest = prev[0] ?? now;
     return {
       allowed: false,
@@ -101,9 +112,17 @@ export function checkIpRateLimit(ip: string): {
 
   prev.push(now);
   ipBuckets.set(key, prev);
+
+  if (ipBuckets.size > MAX_IP_BUCKETS) {
+    const firstBucket = ipBuckets.keys().next().value;
+    if (firstBucket && firstBucket !== key) {
+      ipBuckets.delete(firstBucket);
+    }
+  }
+
   return {
     allowed: true,
-    remaining: MAX_REQUESTS_PER_WINDOW - prev.length,
+    remaining: maxRequests - prev.length,
     retryAfterSec: 0,
   };
 }
@@ -119,11 +138,11 @@ export function computeShelfCacheKey(
   library: LibraryEntry[]
 ): string {
   const raw = JSON.stringify({
-    v: "v9",
+    v: "v15",
     filters,
     library: canonicalLibraryList(library),
   });
-  return `shelves:v9:${createHash("sha256").update(raw).digest("hex")}`;
+  return `shelves:v15:${createHash("sha256").update(raw).digest("hex")}`;
 }
 
 export function computeDiscoverCacheKey(
@@ -134,7 +153,7 @@ export function computeDiscoverCacheKey(
   pageSize = 48
 ): string {
   const raw = JSON.stringify({
-    v: "v9",
+    v: "v15",
     filters,
     library: canonicalLibraryList(library),
     sortBy,
@@ -153,9 +172,10 @@ export async function getCachedDiscover(
 export async function setCachedDiscover(
   cacheKey: string,
   payload: DiscoverResponse,
-  ttlHours = 24
+  ttlHours = 24,
+  persistInDb = true
 ): Promise<void> {
-  return setCachedJson<DiscoverResponse>(cacheKey, payload, ttlHours);
+  return setCachedJson<DiscoverResponse>(cacheKey, payload, ttlHours, persistInDb);
 }
 
 function computePlanKey(prompt: string): string {
@@ -172,5 +192,5 @@ export async function setCachedQueryPlan<T>(
   plan: T,
   ttlHours = 168
 ): Promise<void> {
-  return setCachedJson<T>(computePlanKey(prompt), plan, ttlHours);
+  return setCachedJson<T>(computePlanKey(prompt), plan, ttlHours, false);
 }

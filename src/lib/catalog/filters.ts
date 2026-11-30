@@ -128,7 +128,11 @@ export function applyDeterministicFilters(
       Boolean(baseKey && excludedTitleKeys.has(baseKey));
 
     if (inLibrary && !(activeQuery && qScore >= 84)) return false;
-    if (filters.consoleTarget === "switch1" && g.targetConsole === "switch2") {
+    if (
+      filters.consoleTarget === "switch1" &&
+      filters.mode !== "switch2_picks" &&
+      g.targetConsole === "switch2"
+    ) {
       return false;
     }
 
@@ -278,6 +282,26 @@ export function applyDeterministicFilters(
     if (filters.mode === "physical_editions" && !g.hasPhysical) return false;
     if (filters.mode === "top_rated" && g.effectiveQualityScore < 80) {
       return false;
+    }
+    if (
+      filters.mode === "on_sale" &&
+      (g.bestDiscountPct <= 0 || g.isDiscountSpam)
+    ) {
+      return false;
+    }
+    if (
+      filters.mode === "short_picks" &&
+      g.hltbMainH != null &&
+      g.hltbMainH > 20
+    ) {
+      return false;
+    }
+    if (filters.mode === "import_exclusives") {
+      const isJpOnly =
+        g.regionsAvailable.includes("JP") &&
+        !g.regionsAvailable.includes("US") &&
+        !g.regionsAvailable.includes("EU");
+      if (!isJpOnly) return false;
     }
     if (filters.mode === "new_releases") {
       const releaseYr = g.switchReleaseYear ?? g.firstReleaseYear ?? 0;

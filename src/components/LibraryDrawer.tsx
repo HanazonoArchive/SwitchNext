@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { animate, createScope, stagger } from "animejs";
 import { Download, Search, Upload, X } from "lucide-react";
+import { sanitizeTextInput } from "@/lib/security/inputSanitizer";
 import type { GameRecord, LibraryEntry, LibraryStatus } from "@/lib/types";
 import { LibraryCatalogList } from "./library/LibraryCatalogList";
 import { LibraryExcludedList } from "./library/LibraryExcludedList";
@@ -213,21 +214,38 @@ export function LibraryDrawer({
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || file.size > 512 * 1024) return;
     try {
       const parsed = JSON.parse(await file.text());
       if (Array.isArray(parsed)) {
-        onImport(
-          parsed.filter(
-            (x): x is LibraryEntry =>
-              typeof x?.gameId === "number" &&
-              typeof x?.canonicalGameId === "string" &&
-              typeof x?.title === "string" &&
-              (x?.status === "loved" ||
-                x?.status === "owned" ||
-                x?.status === "disliked")
-          )
-        );
+        const sanitized: LibraryEntry[] = [];
+        for (const item of parsed) {
+          if (sanitized.length >= 300) break;
+          if (
+            !item ||
+            typeof item !== "object" ||
+            !Number.isSafeInteger(item.gameId) ||
+            item.gameId <= 0 ||
+            item.gameId > 10_000_000 ||
+            typeof item.canonicalGameId !== "string" ||
+            typeof item.title !== "string" ||
+            (item.status !== "loved" &&
+              item.status !== "owned" &&
+              item.status !== "disliked")
+          ) {
+            continue;
+          }
+          const canonicalGameId = sanitizeTextInput(item.canonicalGameId, 120);
+          const title = sanitizeTextInput(item.title, 200);
+          if (!canonicalGameId || !title) continue;
+          sanitized.push({
+            gameId: item.gameId,
+            canonicalGameId,
+            title,
+            status: item.status,
+          });
+        }
+        onImport(sanitized);
       }
     } catch {
       // Ignore malformed JSON
@@ -270,6 +288,7 @@ export function LibraryDrawer({
             <input
               ref={inputRef}
               type="text"
+              maxLength={120}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search by title, acronym (BOTW, NMS), ID, keyword, or studio..."

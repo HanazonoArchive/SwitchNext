@@ -12,6 +12,7 @@ export interface CardViewModel {
   yearLabel: string;
   isJpImport: boolean;
   signalText: string;
+  personalizedFitNote: string | null;
   caveatText: string | null;
   detailedDesc: string | null;
   detailedTags: string[];
@@ -132,6 +133,12 @@ export function buildCardViewModel(params: {
       ? `${game.firstReleaseYear} | Switch ${game.switchReleaseYear}`
       : `${game.switchReleaseYear ?? game.firstReleaseYear ?? "—"}`;
 
+  const personalizedFitNote =
+    fitSummary?.trim() ||
+    (scores.matchedPulledBy.length > 0 && scores.tasteMatch >= 55
+      ? `Picked for your ${scores.matchedPulledBy[0]} taste`
+      : validPulledBy);
+
   const signalText = fitSummary || defaultSignal;
   const detailedDesc = formatDescriptionPreview(game.summary || signalText);
   const detailedTags = sanitizeEnglishTags([
@@ -148,6 +155,7 @@ export function buildCardViewModel(params: {
     yearLabel,
     isJpImport,
     signalText,
+    personalizedFitNote,
     caveatText,
     detailedDesc,
     detailedTags,

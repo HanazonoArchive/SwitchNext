@@ -1,7 +1,7 @@
 import { jaroWinkler, normalizeText } from "./scoring";
 import type { GameRecord } from "./types";
 
-const ACRONYM_ALIASES: Record<string, string[]> = {
+export const ACRONYM_ALIASES: Record<string, string[]> = {
   botw: ["breath of the wild"],
   totk: ["tears of the kingdom"],
   nms: ["no man s sky", "no mans sky"],
@@ -35,7 +35,7 @@ const ACRONYM_ALIASES: Record<string, string[]> = {
   swsh: ["pokemon sword", "pokemon shield"],
 };
 
-const SEARCH_NOISE_WORDS = new Set([
+export const SEARCH_NOISE_WORDS = new Set([
   "the",
   "a",
   "an",

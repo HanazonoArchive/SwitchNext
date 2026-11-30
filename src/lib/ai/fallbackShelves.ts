@@ -96,11 +96,23 @@ export function toCuratedPick(
   };
 }
 
+export const MAX_SHELF_PICKS = 40;
+
+/**
+ * Scales per-shelf carousel size up to 40 games on rich catalog results while reserving
+ * at least ~25% of smaller filtered result sets for the paginated grid below.
+ */
+export function getTargetShelfSize(rankedCount: number): number {
+  if (rankedCount >= MAX_SHELF_PICKS * 4) return MAX_SHELF_PICKS;
+  return Math.max(1, Math.min(MAX_SHELF_PICKS, Math.floor(rankedCount / 4)));
+}
+
 export function buildFallbackShelves(
   ranked: RankedGame[],
   filters: DiscoverFilters
 ): DiscoverResponse["shelves"] {
   const usedIds = new Set<number>();
+  const targetPerShelf = getTargetShelfSize(ranked.length);
   const modeHighlight = getModeHighlight(filters);
   const pickItem = (item: RankedGame, shelfName: string) => {
     usedIds.add(item.game.id);
@@ -109,7 +121,7 @@ export function buildFallbackShelves(
 
   const shelves: DiscoverResponse["shelves"] = [];
 
-  const primary = ranked.slice(0, 8);
+  const primary = ranked.slice(0, targetPerShelf);
   if (primary.length > 0) {
     shelves.push({
       name: "Best Match For Your Profile",
@@ -121,7 +133,7 @@ export function buildFallbackShelves(
   const gemCandidates = ranked
     .filter((r) => !usedIds.has(r.game.id) && r.game.hiddenGemScore >= 0.25)
     .sort((a, b) => b.game.hiddenGemScore - a.game.hiddenGemScore)
-    .slice(0, 8);
+    .slice(0, targetPerShelf);
 
   if (gemCandidates.length > 0) {
     shelves.push({
@@ -133,7 +145,7 @@ export function buildFallbackShelves(
 
   const dealOrImport = ranked
     .filter((r) => !usedIds.has(r.game.id))
-    .slice(0, 8);
+    .slice(0, targetPerShelf);
 
   if (dealOrImport.length > 0) {
     shelves.push({

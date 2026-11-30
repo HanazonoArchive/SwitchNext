@@ -1,7 +1,5 @@
-import { and, eq, isNull } from "drizzle-orm";
 import { DiscoverRequestSchema } from "@/app/api/discover/schema";
-import { getDb, isDatabaseConfigured } from "@/db/client";
-import { games } from "@/db/schema";
+import { fetchFullSummariesByIds } from "@/lib/catalog/loader";
 import {
   buildFallbackShelves,
   curateWithDeepSeek,
@@ -26,29 +24,6 @@ import type {
 
 const inflightDiscoverRequests = new Map<string, Promise<DiscoverResponse>>();
 
-async function persistGeneratedHooks(shelves: DiscoverResponse["shelves"]) {
-  if (!isDatabaseConfigured()) return;
-  try {
-    const db = getDb();
-    const now = new Date();
-    for (const shelf of shelves) {
-      for (const pick of shelf.picks) {
-        if (!pick.game.oneLineHook && pick.fitSummary) {
-          await db
-            .update(games)
-            .set({
-              oneLineHook: pick.fitSummary.slice(0, 140),
-              enrichedAt: now,
-            })
-            .where(and(eq(games.id, pick.game.id), isNull(games.enrichedAt)));
-        }
-      }
-    }
-  } catch {
-    // Non-fatal DB writeback
-  }
-}
-
 export interface DiscoverExecutionParams {
   filters: DiscoverFilters;
   library: LibraryEntry[];
@@ -59,8 +34,9 @@ export interface DiscoverExecutionParams {
 }
 
 /**
- * Executes discovery retrieval, ranking, shelf selection, and DB caching with
- * single-flight coalescing across identical cold-start requests.
+ * Executes discovery retrieval, ranking, shelf selection, and cache storage.
+ * Writes persistent Neon `discover_cache` rows strictly for clean shared queries
+ * (no user prompt and empty library) so untrusted inputs never bloat or poison Postgres.
  */
 export async function executeDiscoverRequest(
   rawParams: DiscoverExecutionParams,
@@ -99,11 +75,28 @@ export async function executeDiscoverRequest(
   const work = (async (): Promise<DiscoverResponse> => {
     const rawPrompt = filters.prompt?.trim() ?? "";
     const isDirectSearch = Boolean(rawPrompt) && !isAdvisoryPrompt(rawPrompt);
+    const isSharedCacheableView =
+      library.length === 0 &&
+      !rawPrompt &&
+      (filters.starterVibes?.length ?? 0) === 0;
 
     const planned =
       rawPrompt && !isDirectSearch
         ? await planQueryWithDeepSeek(rawPrompt)
         : { overrides: {}, usedAi: false };
+
+    const isRecommendedShelfMode =
+      !isDirectSearch && filters.mode !== "all" && sortBy === "recommended";
+    const shouldCurateShelves = isRecommendedShelfMode && page === 1;
+    const shelfCacheKey = isRecommendedShelfMode
+      ? computeShelfCacheKey(filters, library)
+      : "";
+    const preloadedShelfIds =
+      isRecommendedShelfMode && !shouldCurateShelves
+        ? await getCachedJson<{ shelfIds: number[]; shelfCanonicals: string[] }>(
+            shelfCacheKey
+          )
+        : null;
 
     const retrieval = await retrieveAndRankCandidates({
       library,
@@ -112,11 +105,9 @@ export async function executeDiscoverRequest(
       sortBy,
       page,
       pageSize,
+      excludeGameIds: preloadedShelfIds?.shelfIds,
+      excludeCanonicalIds: preloadedShelfIds?.shelfCanonicals,
     });
-
-    const isRecommendedShelfMode =
-      !isDirectSearch && filters.mode !== "all" && sortBy === "recommended";
-    const shouldCurateShelves = isRecommendedShelfMode && page === 1;
 
     const curated = shouldCurateShelves
       ? rawParams.skipAiShelves
@@ -145,7 +136,6 @@ export async function executeDiscoverRequest(
     let effectiveTotalPages = retrieval.totalPages;
 
     if (isRecommendedShelfMode) {
-      const shelfCacheKey = computeShelfCacheKey(filters, library);
       let shelfIds: number[] = [];
       let shelfCanonicals: string[] = [];
 
@@ -160,50 +150,89 @@ export async function executeDiscoverRequest(
             )
           )
         );
-        await setCachedJson(shelfCacheKey, { shelfIds, shelfCanonicals }, 24);
-      } else {
-        const cachedShelfIds = await getCachedJson<{
-          shelfIds: number[];
-          shelfCanonicals: string[];
-        }>(shelfCacheKey);
-        if (cachedShelfIds) {
-          shelfIds = cachedShelfIds.shelfIds;
-          shelfCanonicals = cachedShelfIds.shelfCanonicals;
-        } else {
-          const fallbackShelves = buildFallbackShelves(retrieval.topForAi, filters);
-          shelfIds = Array.from(
-            new Set(fallbackShelves.flatMap((s) => s.picks.map((p) => p.game.id)))
-          );
-          shelfCanonicals = Array.from(
-            new Set(
-              fallbackShelves.flatMap((s) =>
-                s.picks.map((p) => p.game.canonicalGameId)
-              )
+        await setCachedJson(
+          shelfCacheKey,
+          { shelfIds, shelfCanonicals },
+          24,
+          isSharedCacheableView
+        );
+      } else if (preloadedShelfIds) {
+        shelfIds = preloadedShelfIds.shelfIds;
+        shelfCanonicals = preloadedShelfIds.shelfCanonicals;
+      } else if (!retrieval.isColdSqlSlice) {
+        const fallbackShelves = buildFallbackShelves(retrieval.topForAi, filters);
+        shelfIds = Array.from(
+          new Set(fallbackShelves.flatMap((s) => s.picks.map((p) => p.game.id)))
+        );
+        shelfCanonicals = Array.from(
+          new Set(
+            fallbackShelves.flatMap((s) =>
+              s.picks.map((p) => p.game.canonicalGameId)
             )
-          );
-        }
+          )
+        );
       }
 
       const shelfIdSet = new Set(shelfIds);
       const shelfCanonSet = new Set(shelfCanonicals);
-      const remaining = retrieval.rankedAll.filter(
-        (r) =>
-          !shelfIdSet.has(r.game.id) &&
-          !shelfCanonSet.has(r.game.canonicalGameId)
-      );
-      browseTotal = remaining.length;
-      effectiveTotalPages = Math.max(
-        1,
-        Math.ceil(browseTotal / retrieval.pageSize)
-      );
-      effectivePage = Math.max(1, Math.min(page, effectiveTotalPages));
-      const start = (effectivePage - 1) * retrieval.pageSize;
-      browseResults = remaining.slice(start, start + retrieval.pageSize);
+      const remaining = retrieval.excludedShelvesInSql
+        ? retrieval.rankedAll
+        : retrieval.rankedAll.filter(
+            (r) =>
+              !shelfIdSet.has(r.game.id) &&
+              !shelfCanonSet.has(r.game.canonicalGameId)
+          );
+      if (retrieval.isColdSqlSlice) {
+        browseTotal = retrieval.excludedShelvesInSql
+          ? retrieval.totalEligible
+          : Math.max(
+              remaining.length,
+              retrieval.totalEligible - shelfIdSet.size
+            );
+        effectiveTotalPages = Math.max(
+          1,
+          Math.ceil(browseTotal / retrieval.pageSize)
+        );
+        effectivePage = Math.max(1, Math.min(page, effectiveTotalPages));
+        const localStart = Math.max(
+          0,
+          (effectivePage - 1) * retrieval.pageSize - (retrieval.sqlSliceOffset ?? 0)
+        );
+        browseResults = remaining.slice(
+          localStart,
+          localStart + retrieval.pageSize
+        );
+      } else {
+        browseTotal = remaining.length;
+        effectiveTotalPages = Math.max(
+          1,
+          Math.ceil(browseTotal / retrieval.pageSize)
+        );
+        effectivePage = Math.max(1, Math.min(page, effectiveTotalPages));
+        const start = (effectivePage - 1) * retrieval.pageSize;
+        browseResults = remaining.slice(start, start + retrieval.pageSize);
+      }
     }
 
+    const returnedIds = [
+      ...curated.shelves.flatMap((s) => s.picks.map((p) => p.game.id)),
+      ...browseResults.map((b) => b.game.id),
+    ];
+    const fullSummaries = await fetchFullSummariesByIds(returnedIds);
+    const withFullSummary = <T extends { game: DiscoverResponse["browseResults"][number]["game"] }>(
+      item: T
+    ): T => {
+      const full = fullSummaries.get(item.game.id);
+      if (full === undefined || full === item.game.summary) return item;
+      return { ...item, game: { ...item.game, summary: full } };
+    };
+
     const response: DiscoverResponse = {
-      shelves: curated.shelves,
-      browseResults,
+      shelves: curated.shelves.map((s) => ({
+        ...s,
+        picks: s.picks.map(withFullSummary),
+      })),
+      browseResults: browseResults.map(withFullSummary),
       meta: {
         aiCurated: curated.usedDeepSeek || planned.usedAi,
         cacheHit: false,
@@ -221,11 +250,13 @@ export async function executeDiscoverRequest(
       },
     };
 
-    if (curated.usedDeepSeek) {
-      await persistGeneratedHooks(curated.shelves);
+    const canCacheResponse =
+      response.browseResults.length > 0 ||
+      response.shelves.length > 0 ||
+      response.meta.totalEligible === 0;
+    if (canCacheResponse) {
+      await setCachedDiscover(cacheKey, response, 24, isSharedCacheableView);
     }
-
-    await setCachedDiscover(cacheKey, response, 24);
     return response;
   })();
 
