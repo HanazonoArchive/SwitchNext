@@ -5,9 +5,10 @@ import {
   getVerdictRowLabel,
 } from "@/components/dossier/dossierFormatters";
 import { DiscoverRequestSchema } from "@/app/api/discover/schema";
-import { buildCardViewModel } from "@/components/cards/gameCardUtils";
+import { buildCardViewModel, formatPriceBadge } from "@/components/cards/gameCardUtils";
 import { applyDeterministicFilters } from "@/lib/catalog/filters";
 import { DEFAULT_USD_FX_RATES } from "@/lib/currency";
+import { getDossierDisplayOffers, resolveGamePricing } from "@/lib/pricing";
 import {
   buildFallbackShelves,
   buildShelfHeadings,
@@ -674,6 +675,176 @@ describe("White-Box, Black-Box & Non-Functional QA Suite", () => {
       expect(
         getVerdictRowLabel({ isEditorialVerdict: false, isTranslated: false })
       ).toBe("Store description");
+    });
+
+    it("excludes delisted offers when active on-sale listings exist and displays the cheapest active price", () => {
+      const mixedGame = {
+        ...catalog[0],
+        id: 777001,
+        isDelisted: true,
+        hasPhysical: true,
+        physicalOnly: true,
+        lowestPriceUsdEquiv: 59.99,
+        lowestSaleUsdEquiv: 13.75,
+        bestDiscountPct: 70,
+        regionsAvailable: ["EU" as const, "US" as const],
+        offers: [
+          {
+            region: "EU" as const,
+            nsuid: "70010000000010",
+            productCode: null,
+            salesStatus: "delisted",
+            currency: "GBP",
+            regularPrice: 34.99,
+            salePrice: 10.49,
+            priceUsdEquiv: 13.75,
+            discountPct: 70,
+            hasDemo: false,
+            eshopUrl: "https://www.nintendo.com/en-gb/example",
+          },
+          {
+            region: "US" as const,
+            nsuid: "70010000000011",
+            productCode: null,
+            salesStatus: "onsale",
+            currency: "USD",
+            regularPrice: 59.99,
+            salePrice: null,
+            priceUsdEquiv: 59.99,
+            discountPct: 0,
+            hasDemo: false,
+            eshopUrl: "https://www.nintendo.com/us/example",
+          },
+        ],
+      };
+
+      const pricing = resolveGamePricing(mixedGame);
+      expect(pricing.isDelisted).toBe(false);
+      expect(pricing.physicalOnly).toBe(false);
+      expect(pricing.effectivePriceUsd).toBe(59.99);
+      expect(pricing.effectiveDiscountPct).toBe(0);
+      expect(formatPriceBadge(mixedGame, "US", DEFAULT_USD_FX_RATES)).toEqual({
+        label: "$59.99",
+        isSale: false,
+      });
+
+      const dossierOffers = getDossierDisplayOffers(mixedGame);
+      expect(dossierOffers.hasExcludedDelisted).toBe(true);
+      expect(dossierOffers.offersToShow.map((o) => o.region)).toEqual(["US"]);
+
+      const vm = buildCardViewModel({
+        game: mixedGame,
+        scores: {
+          composite: 80,
+          quality: 80,
+          tasteMatch: 0,
+          graphMatch: 0,
+          hiddenGem: 0,
+          dealValue: 40,
+          craftLegitimacy: 85,
+          matchedPulledBy: [],
+          matchedTags: [],
+        },
+        countryCode: "US",
+        fxRates: DEFAULT_USD_FX_RATES,
+      });
+      expect(vm.isDelisted).toBe(false);
+      expect(vm.isPhysicalOnly).toBe(false);
+
+      const res = applyDeterministicFilters(
+        [mixedGame],
+        [],
+        { ...DEFAULT_FILTERS, formatFilter: "digital", onSaleOnly: true }
+      );
+      expect(res.eligible).toHaveLength(0);
+
+      const digitalOnlyRes = applyDeterministicFilters(
+        [mixedGame],
+        [],
+        { ...DEFAULT_FILTERS, formatFilter: "digital" }
+      );
+      expect(digitalOnlyRes.eligible).toHaveLength(1);
+    });
+
+    it("resolves cheaper active regional prices when top-level summary prices are null or higher", () => {
+      const recoveredNullPrice = {
+        ...catalog[0],
+        id: 777002,
+        isDelisted: false,
+        hasPhysical: false,
+        physicalOnly: false,
+        lowestPriceUsdEquiv: null,
+        lowestSaleUsdEquiv: null,
+        bestDiscountPct: 0,
+        regionsAvailable: ["US" as const, "EU" as const, "JP" as const],
+        offers: [
+          {
+            region: "US" as const,
+            nsuid: "70010000000020",
+            productCode: null,
+            salesStatus: "onsale",
+            currency: "USD",
+            regularPrice: null,
+            salePrice: null,
+            priceUsdEquiv: null,
+            discountPct: 0,
+            hasDemo: false,
+            eshopUrl: "https://www.nintendo.com/us/example-2",
+          },
+          {
+            region: "EU" as const,
+            nsuid: "70010000000021",
+            productCode: null,
+            salesStatus: "onsale",
+            currency: "GBP",
+            regularPrice: 17.99,
+            salePrice: null,
+            priceUsdEquiv: 23.57,
+            discountPct: 0,
+            hasDemo: false,
+            eshopUrl: "https://www.nintendo.com/en-gb/example-2",
+          },
+          {
+            region: "JP" as const,
+            nsuid: "70010000000022",
+            productCode: null,
+            salesStatus: "onsale",
+            currency: "JPY",
+            regularPrice: 4680,
+            salePrice: 2808,
+            priceUsdEquiv: 18.5,
+            discountPct: 40,
+            hasDemo: false,
+            eshopUrl: "https://store-jp.nintendo.com/item/software/D70010000000022",
+          },
+        ],
+      };
+
+      expect(formatPriceBadge(recoveredNullPrice, "US", DEFAULT_USD_FX_RATES)).toEqual({
+        label: "$18.50 (-40%) JP",
+        isSale: true,
+      });
+
+      const dossier = getDossierDisplayOffers(recoveredNullPrice);
+      expect(dossier.pricedOfferCount).toBe(2);
+      expect(dossier.cheapestOffer?.region).toBe("JP");
+      expect(dossier.offersToShow.map((o) => o.region)).toEqual([
+        "JP",
+        "EU",
+        "US",
+      ]);
+
+      const regularCheaperThanSale = {
+        ...recoveredNullPrice,
+        offers: [
+          { ...recoveredNullPrice.offers[0], priceUsdEquiv: 14.99, discountPct: 0 },
+          { ...recoveredNullPrice.offers[1], priceUsdEquiv: 19.65, discountPct: 25 },
+        ],
+      };
+      expect(formatPriceBadge(regularCheaperThanSale, "US", DEFAULT_USD_FX_RATES)).toEqual({
+        label: "$14.99",
+        isSale: false,
+      });
     });
   });
 });

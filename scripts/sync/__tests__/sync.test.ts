@@ -3,8 +3,13 @@ import { classifyEditionType, deriveCanonicalGameId } from "../antiSlop";
 import { getEuRecentDateWindow, getReleaseYearCeiling } from "../dateBounds";
 import { computeStaleGameIds, isHealthyFullSyncRun } from "../dbUpsert";
 import { mergeRawSources, scoreMergedCandidates } from "../enrichAndScore";
-import { convertToUsd, extractProductCodeCore } from "../sources/eshop";
-import { buildEuRecentSolrFq } from "../sources/eshopEu";
+import {
+  backfillMissingPricesFromNintendoApi,
+  convertToUsd,
+  extractProductCodeCore,
+  type NormalizedEshopItem,
+} from "../sources/fx";
+import { buildEuRecentSolrFq, convertEuSolrDoc } from "../sources/eshopEu";
 import {
   convertJpRow,
   fetchJpEshopCatalog,
@@ -576,6 +581,212 @@ describe("Ingestion, Deduplication & Anti-Slop Sync Tests", () => {
       expect(requestedUrls.some((u) => u.includes("opt_ssitu%5B%5D=onsale"))).toBe(true);
       expect(requestedUrls.some((u) => u.includes("sodate%20desc"))).toBe(true);
       expect(requestedUrls.some((u) => u.includes("05_BEE"))).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("treats priced EU hybrid listings as onsale digital and truly unpriced retail-only EU docs as delisted", () => {
+    const fx = { USD: 1, EUR: 0.92, GBP: 0.79, JPY: 152 };
+
+    const activeHybrid = convertEuSolrDoc(
+      {
+        fs_id: "p5s",
+        title: "Persona 5 Strikers",
+        digital_version_b: false,
+        physical_version_b: true,
+        eshop_removed_b: false,
+        price_regular_f: 54.99,
+        price_lowest_f: 16.49,
+        price_has_discount_b: true,
+        price_discount_percentage_f: 70,
+      },
+      fx
+    );
+    expect(activeHybrid.isDelisted).toBe(false);
+    expect(activeHybrid.digitalVersion).toBe(true);
+    expect(activeHybrid.discountPct).toBe(70);
+    expect(activeHybrid.priceUsdEquiv).toBe(20.87);
+
+    const physicalOnlyCartridge = convertEuSolrDoc(
+      {
+        fs_id: "rfa",
+        title: "Ring Fit Adventure",
+        digital_version_b: false,
+        physical_version_b: true,
+        eshop_removed_b: false,
+        price_lowest_f: -1,
+        price_discount_percentage_f: 0,
+      },
+      fx
+    );
+    expect(physicalOnlyCartridge.isDelisted).toBe(true);
+    expect(physicalOnlyCartridge.digitalVersion).toBe(false);
+    expect(physicalOnlyCartridge.priceUsdEquiv).toBeNull();
+    expect(physicalOnlyCartridge.discountPct).toBe(0);
+  });
+
+  it("excludes delisted regional offers and clears delisted flags when another region is onsale", () => {
+    const base: Omit<
+      NormalizedEshopItem,
+      | "region"
+      | "isDelisted"
+      | "digitalVersion"
+      | "regularPrice"
+      | "salePrice"
+      | "priceUsdEquiv"
+      | "discountPct"
+    > = {
+      title: "Mixed Region Title",
+      masterTitle: "Mixed Region Title",
+      nsuid: "70010000012345",
+      productCode: "HACPMIXED",
+      productCodeCore: "MIXE",
+      applicationId: "0100111122223000",
+      publisher: "Test Publisher",
+      genres: ["Action"],
+      supportedLanguages: ["en"],
+      supportsEnglish: true,
+      hasDemo: false,
+      hasPhysical: true,
+      isDlc: false,
+      isSwitch2: false,
+      hasSwitch2Upgrade: false,
+      ns2CompatibilityCode: null,
+      releaseYear: 2024,
+      popularityRank: null,
+      currency: "USD",
+      eshopUrl: "https://www.nintendo.com/us/store/products/mixed-region-title",
+      coverUrl: null,
+      excerpt: "Action adventure",
+    };
+
+    const merged = mergeRawSources({
+      igdbGames: [],
+      timeToBeats: new Map(),
+      wikiIndex: new Map(),
+      eshopItems: [
+        {
+          ...base,
+          region: "EU",
+          currency: "GBP",
+          isDelisted: true,
+          digitalVersion: false,
+          regularPrice: 17.99,
+          salePrice: 3.59,
+          priceUsdEquiv: 4.54,
+          discountPct: 80,
+        },
+        {
+          ...base,
+          region: "US",
+          currency: "USD",
+          isDelisted: false,
+          digitalVersion: true,
+          regularPrice: 19.99,
+          salePrice: null,
+          priceUsdEquiv: 19.99,
+          discountPct: 0,
+        },
+      ],
+    });
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0].isDelisted).toBe(false);
+    expect(merged[0].physicalOnly).toBe(false);
+    expect(merged[0].lowestPriceUsdEquiv).toBe(19.99);
+    expect(merged[0].lowestSaleUsdEquiv).toBeNull();
+    expect(merged[0].bestDiscountPct).toBe(0);
+  });
+
+  it("backfills missing prices and termination/cartridge states via ec.nintendo.com price API", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            prices: [
+              {
+                title_id: 70010000050255,
+                sales_status: "onsale",
+                regular_price: { raw_value: "19.99" },
+                discount_price: { raw_value: "9.99" },
+              },
+              {
+                title_id: 70010000034325,
+                sales_status: "sales_termination",
+              },
+              {
+                title_id: 70010000004566,
+                sales_status: "not_found",
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    );
+
+    const makeItem = (
+      nsuid: string,
+      hasPhysical = false
+    ): NormalizedEshopItem => ({
+      region: "US",
+      title: `Game ${nsuid}`,
+      masterTitle: `Game ${nsuid}`,
+      nsuid,
+      productCode: null,
+      productCodeCore: null,
+      applicationId: null,
+      publisher: "Pub",
+      genres: ["Action"],
+      supportedLanguages: ["en"],
+      supportsEnglish: true,
+      hasDemo: false,
+      hasPhysical,
+      digitalVersion: true,
+      isDelisted: false,
+      isDlc: false,
+      isSwitch2: false,
+      hasSwitch2Upgrade: false,
+      ns2CompatibilityCode: null,
+      releaseYear: 2024,
+      popularityRank: null,
+      currency: "USD",
+      regularPrice: null,
+      salePrice: null,
+      priceUsdEquiv: null,
+      discountPct: 0,
+      eshopUrl: null,
+      coverUrl: null,
+      excerpt: null,
+    });
+
+    const items = [
+      makeItem("70010000050255"),
+      makeItem("70010000034325"),
+      makeItem("70010000004566", true),
+    ];
+
+    try {
+      await backfillMissingPricesFromNintendoApi({
+        items,
+        country: "US",
+        lang: "en",
+        currency: "USD",
+        fx: { USD: 1, EUR: 0.92, GBP: 0.79, JPY: 152 },
+        markNotFoundPhysicalAsDelisted: true,
+        includeDelistedTargets: true,
+      });
+
+      expect(items[0].priceUsdEquiv).toBe(9.99);
+      expect(items[0].discountPct).toBe(50);
+      expect(items[0].isDelisted).toBe(false);
+
+      expect(items[1].isDelisted).toBe(true);
+
+      expect(items[2].isDelisted).toBe(true);
+      expect(items[2].digitalVersion).toBe(false);
     } finally {
       vi.unstubAllGlobals();
     }

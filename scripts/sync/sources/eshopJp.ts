@@ -123,11 +123,19 @@ export const JP_HARDWARE_SWITCH1 = "1_HAC";
 export const JP_HARDWARE_SWITCH2 = "05_BEE";
 
 export function convertJpRow(r: JpSearchItem, fx: FxRates): NormalizedEshopItem {
-  const reg = typeof r.price === "number" ? r.price : null;
-  const curr = typeof r.current_price === "number" ? r.current_price : null;
+  const reg = typeof r.price === "number" && Number.isFinite(r.price) && r.price >= 0 ? r.price : null;
+  const curr =
+    typeof r.current_price === "number" && Number.isFinite(r.current_price) && r.current_price >= 0
+      ? r.current_price
+      : null;
   const onSale =
     r.sale_flg === "1" && curr !== null && reg !== null && curr < reg;
-  const disc = r.drate?.[0] ? Math.round(Number(r.drate[0]) || 0) : 0;
+  const rawDisc = r.drate?.[0] ? Math.round(Number(r.drate[0]) || 0) : 0;
+  const disc = onSale
+    ? rawDisc > 0
+      ? rawDisc
+      : Math.round(((reg - curr) / reg) * 100)
+    : 0;
   const langsRaw = Array.isArray(r.lang)
     ? r.lang
     : typeof r.lang === "string"

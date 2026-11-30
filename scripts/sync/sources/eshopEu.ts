@@ -1,5 +1,6 @@
 import { getEuRecentDateWindow, getReleaseYearCeiling } from "../dateBounds";
 import {
+  backfillMissingPricesFromNintendoApi,
   convertToUsd,
   extractProductCodeCore,
   type FxRates,
@@ -38,17 +39,32 @@ export interface EuSolrDoc {
   players_to?: number;
 }
 
-function convertEuSolrDoc(d: EuSolrDoc, fx: FxRates): NormalizedEshopItem {
+export function convertEuSolrDoc(d: EuSolrDoc, fx: FxRates): NormalizedEshopItem {
   const langs = (d.language_availability ?? [])
     .flatMap((l) => l.split(","))
     .map((l) => l.trim().toLowerCase())
     .filter(Boolean);
-  const reg = typeof d.price_regular_f === "number" ? d.price_regular_f : null;
+  const reg =
+    typeof d.price_regular_f === "number" &&
+    Number.isFinite(d.price_regular_f) &&
+    d.price_regular_f >= 0
+      ? d.price_regular_f
+      : null;
   const low =
-    d.price_has_discount_b && typeof d.price_lowest_f === "number"
+    d.price_has_discount_b &&
+    typeof d.price_lowest_f === "number" &&
+    Number.isFinite(d.price_lowest_f) &&
+    d.price_lowest_f >= 0 &&
+    (reg === null || d.price_lowest_f < reg)
       ? d.price_lowest_f
       : null;
   const effective = low ?? reg;
+  const hasValidEuPrice = effective !== null;
+  const isRemoved = Boolean(d.eshop_removed_b);
+  const disc =
+    reg !== null && reg > 0 && low !== null && low < reg
+      ? Math.round(((reg - low) / reg) * 100)
+      : 0;
   const yearMatch = d.dates_released_dts?.[0]?.match(/^(\d{4})/);
   const parsedYear = yearMatch ? Number(yearMatch[1]) : null;
   const releaseYearCeiling = getReleaseYearCeiling();
@@ -82,10 +98,10 @@ function convertEuSolrDoc(d: EuSolrDoc, fx: FxRates): NormalizedEshopItem {
       langs.length === 0 || langs.includes("english") || langs.includes("en"),
     hasDemo: Boolean(d.demo_availability),
     hasPhysical: Boolean(d.physical_version_b),
-    digitalVersion: d.digital_version_b ?? true,
+    digitalVersion: (d.digital_version_b ?? true) || (hasValidEuPrice && !isRemoved),
     isDelisted:
-      Boolean(d.eshop_removed_b) ||
-      (d.digital_version_b === false && Boolean(d.physical_version_b)),
+      isRemoved ||
+      (d.digital_version_b === false && Boolean(d.physical_version_b) && !hasValidEuPrice),
     isDlc: false,
     isSwitch2: playsSwitch2 && !playsSwitch1,
     hasSwitch2Upgrade: (d.ns2_compatibility_status_i ?? 0) >= 2,
@@ -96,7 +112,7 @@ function convertEuSolrDoc(d: EuSolrDoc, fx: FxRates): NormalizedEshopItem {
     regularPrice: reg,
     salePrice: low,
     priceUsdEquiv: convertToUsd(effective, "GBP", fx),
-    discountPct: Math.round(d.price_discount_percentage_f ?? 0),
+    discountPct: disc,
     eshopUrl: d.url ? `https://www.nintendo.com${d.url}` : null,
     coverUrl: d.image_url_h2x1_s || d.image_url || d.image_url_sq_s || null,
     excerpt: d.excerpt ?? null,
@@ -162,6 +178,15 @@ export async function fetchEuEshopCatalog(
       if (d.fs_id) seenFsIds.add(d.fs_id);
       items.push(convertEuSolrDoc(d, fx));
     }
+
+    await backfillMissingPricesFromNintendoApi({
+      items,
+      country: "GB",
+      lang: "en",
+      currency: "GBP",
+      fx,
+      includeDelistedTargets: false,
+    });
   } catch (err) {
     console.warn("[eShop EU] Non-fatal fetch warning:", err);
   }

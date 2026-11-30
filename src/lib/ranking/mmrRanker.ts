@@ -1,3 +1,4 @@
+import { getEffectiveDiscountPct, getEffectivePriceUsd } from "../pricing";
 import type {
   DiscoverFilters,
   DiscoveryMode,
@@ -392,8 +393,8 @@ export function rankCandidatesWithMMR(options: RankOptions): {
     const qualityNorm = Math.max(0, Math.min(1, g.effectiveQualityScore / 100));
     const gemNorm = Math.max(0, Math.min(1, (g.hiddenGemScore + 1.5) / 4));
 
-    const effectiveDiscount = g.isDiscountSpam ? 0 : g.bestDiscountPct / 100;
-    const priceUsd = g.lowestSaleUsdEquiv ?? g.lowestPriceUsdEquiv ?? 40;
+    const effectiveDiscount = getEffectiveDiscountPct(g) / 100;
+    const priceUsd = getEffectivePriceUsd(g) ?? 40;
     const hoursPerDollar =
       g.hltbMainH && priceUsd > 0
         ? Math.min(1, Math.min(g.hltbMainH, 50) / Math.max(priceUsd, 5) / 2.5)

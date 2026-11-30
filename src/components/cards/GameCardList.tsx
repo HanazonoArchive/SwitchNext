@@ -92,12 +92,12 @@ export function GameCardList({
 
         <span className="h-5 w-px bg-[#252a34]" aria-hidden="true" />
 
-        <div className="w-28 text-right truncate">
+        <div className="min-w-28 max-w-40 text-right truncate">
           <span
             className={
               vm.isSale
                 ? "text-[#3fb978] font-semibold"
-                : game.isDelisted
+                : vm.isDelisted
                   ? "text-[#9ba3b0]"
                   : "text-[#edeff2]"
             }

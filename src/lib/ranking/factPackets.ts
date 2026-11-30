@@ -1,3 +1,4 @@
+import { getEffectiveDiscountPct, getEffectivePriceUsd } from "../pricing";
 import type { ProductionTier, RankedGame, ReleaseOrigin } from "../types";
 
 export interface CompactFactPacket {
@@ -50,8 +51,8 @@ export function serializeFactPackets(
       taste: Math.round(item.scores.tasteMatch),
       h: g.hltbMainH,
       reg: g.regionsAvailable.join("/"),
-      usd: g.lowestSaleUsdEquiv ?? g.lowestPriceUsdEquiv,
-      disc: g.isDiscountSpam ? 0 : g.bestDiscountPct,
+      usd: getEffectivePriceUsd(g),
+      disc: getEffectiveDiscountPct(g),
       eng: g.supportsEnglish,
       demo: g.hasDemo,
       perf: g.switchPerfTier,

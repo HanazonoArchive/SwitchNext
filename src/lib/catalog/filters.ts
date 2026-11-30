@@ -1,4 +1,5 @@
 import { isGenuineJpExclusive } from "../jpImport";
+import { isEffectivelyDelisted, resolveGamePricing } from "../pricing";
 import { scoreGameQuery } from "../searchMatch";
 import { isEnglishTag } from "../tags";
 import type { DiscoverFilters, GameRecord, LibraryEntry } from "../types";
@@ -20,7 +21,7 @@ function candidatePriority(g: GameRecord): number {
   let score = g.effectiveQualityScore;
   if (g.editionType === "base") score += 25;
   if (g.supportsEnglish) score += 20;
-  if (!g.isDelisted) score += 15;
+  if (!isEffectivelyDelisted(g)) score += 15;
   if (g.regionsAvailable.includes("US") || g.regionsAvailable.includes("EU")) {
     score += 10;
   }
@@ -207,23 +208,30 @@ export function applyDeterministicFilters(
 
     if (filters.requireEnglish && !g.supportsEnglish) return false;
 
+    const pricing = resolveGamePricing(g);
+
     if (filters.formatFilter === "physical" && !g.hasPhysical) return false;
-    if (filters.formatFilter === "physical_only" && !g.physicalOnly) return false;
-    if (filters.formatFilter === "digital" && (g.physicalOnly || g.isDelisted)) {
+    if (filters.formatFilter === "physical_only" && !pricing.physicalOnly) {
+      return false;
+    }
+    if (
+      filters.formatFilter === "digital" &&
+      (pricing.physicalOnly || pricing.isDelisted)
+    ) {
       return false;
     }
     if (filters.formatFilter === "nso" && !g.includedInNso) return false;
-    if (filters.formatFilter === "delisted" && !g.isDelisted) return false;
+    if (filters.formatFilter === "delisted" && !pricing.isDelisted) return false;
 
     if (filters.requireDemo && !g.hasDemo) return false;
     if (filters.hideCloud && g.isCloudVersion) return false;
 
-    if (filters.onSaleOnly && (g.bestDiscountPct <= 0 || g.isDiscountSpam)) {
+    if (filters.onSaleOnly && (pricing.effectiveDiscountPct <= 0 || g.isDiscountSpam)) {
       return false;
     }
 
     if (filters.maxPriceUsd != null) {
-      const effPrice = g.lowestSaleUsdEquiv ?? g.lowestPriceUsdEquiv;
+      const effPrice = pricing.effectivePriceUsd;
       if (effPrice != null && effPrice > filters.maxPriceUsd) return false;
     }
 
@@ -282,7 +290,7 @@ export function applyDeterministicFilters(
     }
     if (
       filters.mode === "on_sale" &&
-      (g.bestDiscountPct <= 0 || g.isDiscountSpam)
+      (pricing.effectiveDiscountPct <= 0 || g.isDiscountSpam)
     ) {
       return false;
     }

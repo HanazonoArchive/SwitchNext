@@ -1,5 +1,6 @@
 import { formatPriceFromUsd } from "@/lib/currency";
 import { formatJpListingCaveat, isGenuineJpExclusive } from "@/lib/jpImport";
+import { resolveGamePricing } from "@/lib/pricing";
 import {
   getRatingStyle,
   isUnratedGame,
@@ -12,6 +13,8 @@ import type { GameRecord, ScoreBreakdown } from "@/lib/types";
 export interface CardViewModel {
   priceLabel: string;
   isSale: boolean;
+  isDelisted: boolean;
+  isPhysicalOnly: boolean;
   isUnrated: boolean;
   ratingDisplay: string;
   ratingTooltip: string;
@@ -34,22 +37,34 @@ export function formatPriceBadge(
   countryCode: string,
   fxRates: Record<string, number>
 ): { label: string; isSale: boolean } {
-  if (game.isDelisted) {
-    return { label: "Cartridge Only", isSale: false };
+  const pricing = resolveGamePricing(game);
+  if (pricing.isDelisted) {
+    return {
+      label: game.hasPhysical ? "Cartridge Only" : "Delisted",
+      isSale: false,
+    };
   }
-  const effective = game.lowestSaleUsdEquiv ?? game.lowestPriceUsdEquiv;
-  if (effective == null) return { label: "Price N/A", isSale: false };
+  const effective = pricing.effectivePriceUsd;
+  if (effective == null) {
+    return {
+      label: pricing.physicalOnly && game.hasPhysical ? "Cartridge Only" : "Price N/A",
+      isSale: false,
+    };
+  }
   if (effective === 0) return { label: "Free / Upgrade", isSale: false };
 
   const formatted = formatPriceFromUsd(effective, countryCode, fxRates);
-  const hasValidSale = !game.isDiscountSpam && game.bestDiscountPct > 0;
-  const regTag =
-    !game.regionsAvailable.includes("US") && game.regionsAvailable.includes("JP")
+  const regTag = pricing.cheapestOffer
+    ? pricing.cheapestOffer.region === "US"
+      ? ""
+      : ` ${pricing.cheapestOffer.region}`
+    : !game.regionsAvailable.includes("US") &&
+        game.regionsAvailable.includes("JP")
       ? " JP"
       : "";
-  if (hasValidSale) {
+  if (pricing.effectiveDiscountPct > 0) {
     return {
-      label: `${formatted} (-${game.bestDiscountPct}%)${regTag}`,
+      label: `${formatted} (-${pricing.effectiveDiscountPct}%)${regTag}`,
       isSale: true,
     };
   }
@@ -99,6 +114,7 @@ export function buildCardViewModel(params: {
     fxRates,
   } = params;
 
+  const pricing = resolveGamePricing(game);
   const price = formatPriceBadge(game, countryCode, fxRates);
   const isUnrated = isUnratedGame(game);
   const numericRating = Math.round(game.effectiveQualityScore);
@@ -178,6 +194,8 @@ export function buildCardViewModel(params: {
   return {
     priceLabel: price.label,
     isSale: price.isSale,
+    isDelisted: pricing.isDelisted,
+    isPhysicalOnly: pricing.physicalOnly,
     isUnrated,
     ratingDisplay,
     ratingTooltip,

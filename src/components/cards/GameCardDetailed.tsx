@@ -14,11 +14,11 @@ export function GameCardDetailed({
 }: VariantCardProps) {
   const formatSummary = game.isCloudVersion
     ? "Cloud"
-    : game.physicalOnly
+    : vm.isPhysicalOnly
       ? "Cartridge"
       : game.hasPhysical
         ? "Phys/Dig"
-        : game.isDelisted
+        : vm.isDelisted
           ? "Delisted"
           : "Digital";
 

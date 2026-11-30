@@ -1,4 +1,5 @@
 import { formatJpListingCaveat } from "../jpImport";
+import { isEffectivelyDelisted } from "../pricing";
 import { isUnratedGame } from "../ratingStyle";
 import type {
   CuratedPick,
@@ -13,7 +14,7 @@ export function buildCaveatFromFacts(item: RankedGame): string {
   const notes: string[] = [];
 
   if (g.isCloudVersion) notes.push("Cloud streaming required (no offline play)");
-  if (g.isDelisted) notes.push("Delisted digitally (physical cartridge only)");
+  if (isEffectivelyDelisted(g)) notes.push("Delisted digitally (physical cartridge only)");
   const jpCaveat = formatJpListingCaveat(g);
   if (jpCaveat) {
     notes.push(jpCaveat);

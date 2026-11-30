@@ -290,8 +290,12 @@ export async function upsertSyncedCatalogToDb(params: {
           userScore: sql`excluded.user_score`,
           userCount: sql`excluded.user_count`,
           firstReleaseYear: sql`coalesce(excluded.first_release_year, ${games.firstReleaseYear})`,
+          targetConsole: sql`excluded.target_console`,
+          hasSwitch2Upgrade: sql`excluded.has_switch2_upgrade`,
           regionsAvailable: sql`excluded.regions_available`,
+          isDelisted: sql`excluded.is_delisted`,
           hasPhysical: sql`excluded.has_physical`,
+          physicalOnly: sql`excluded.physical_only`,
           hasDemo: sql`excluded.has_demo`,
           supportsEnglish: sql`excluded.supports_english`,
           lowestPriceUsdEquiv: sql`excluded.lowest_price_usd_equiv`,
@@ -367,11 +371,16 @@ export async function upsertSyncedCatalogToDb(params: {
       .onConflictDoUpdate({
         target: [gameEshopOffers.gameId, gameEshopOffers.region],
         set: {
+          nsuid: sql`excluded.nsuid`,
+          productCode: sql`excluded.product_code`,
           salesStatus: sql`excluded.sales_status`,
+          currency: sql`excluded.currency`,
+          regularPrice: sql`excluded.regular_price`,
           salePrice: sql`excluded.sale_price`,
           priceUsdEquiv: sql`excluded.price_usd_equiv`,
           discountPct: sql`excluded.discount_pct`,
           hasDemo: sql`excluded.has_demo`,
+          eshopUrl: sql`excluded.eshop_url`,
           updatedAt: now,
         },
       });
@@ -422,6 +431,29 @@ export async function upsertSyncedCatalogToDb(params: {
         console.log(
           `[Sync] Marked ${staleIds.length} stale game rows and pruned their eShop offers.`
         );
+      }
+
+      const syncedGameIds = Array.from(new Set(gameIdBySlug.values()));
+      const staleOfferIds: number[] = [];
+      for (const idChunk of chunkArray(syncedGameIds, 500)) {
+        const existingOffers = await db
+          .select({
+            id: gameEshopOffers.id,
+            gameId: gameEshopOffers.gameId,
+            region: gameEshopOffers.region,
+          })
+          .from(gameEshopOffers)
+          .where(inArray(gameEshopOffers.gameId, idChunk));
+        for (const row of existingOffers) {
+          if (!offerKeyMap.has(`${row.gameId}:${row.region}`)) {
+            staleOfferIds.push(row.id);
+          }
+        }
+      }
+      for (const offerChunk of chunkArray(staleOfferIds, 500)) {
+        await db
+          .delete(gameEshopOffers)
+          .where(inArray(gameEshopOffers.id, offerChunk));
       }
     } else {
       console.warn(

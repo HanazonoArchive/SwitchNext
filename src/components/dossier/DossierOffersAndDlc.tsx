@@ -2,6 +2,7 @@
 
 import { ExternalLink } from "lucide-react";
 import { formatPriceFromUsd, getEshopCountry } from "@/lib/currency";
+import { getDossierDisplayOffers } from "@/lib/pricing";
 import { toSafeHttpUrl } from "@/lib/security/inputSanitizer";
 import type { DlcItem, GameRecord } from "@/lib/types";
 
@@ -19,6 +20,8 @@ export function DossierOffersAndDlc({
   fxRates: Record<string, number>;
 }) {
   const selectedCountry = getEshopCountry(countryCode);
+  const { offersToShow, cheapestOffer, pricedOfferCount } =
+    getDossierDisplayOffers(game);
   const safeWikipediaUrl = toSafeHttpUrl(game.wikipediaUrl);
   const safeIgdbUrl = toSafeHttpUrl(game.igdbUrl);
 
@@ -43,43 +46,62 @@ export function DossierOffersAndDlc({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#252a34] bg-[#0e1014]">
-              {game.offers.map((o) => {
-                const safeOfferUrl = toSafeHttpUrl(o.eshopUrl);
-                return (
-                  <tr key={o.region}>
-                    <td className="py-2 px-3 text-[#edeff2]">{o.region}</td>
-                    <td className="py-2 px-3 text-[#9ba3b0]">
-                      {o.salesStatus}
-                      {o.discountPct > 0 && !game.isDiscountSpam
-                        ? ` (-${o.discountPct}%)`
-                        : ""}
-                    </td>
-                    <td className="py-2 px-3 text-[#edeff2]">
-                      {o.priceUsdEquiv != null
-                        ? formatPriceFromUsd(
-                            o.priceUsdEquiv,
-                            selectedCountry.countryCode,
-                            fxRates
-                          )
-                        : "—"}
-                    </td>
-                    <td className="py-2 px-3">
-                      {safeOfferUrl ? (
-                        <a
-                          href={safeOfferUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[#9ba3b0] hover:text-[#edeff2]"
-                        >
-                          eShop <ExternalLink className="w-3 h-3" />
-                        </a>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
+              {offersToShow.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-2.5 px-3 text-[#68707d]">
+                    No regional eShop offers recorded.
+                  </td>
+                </tr>
+              ) : (
+                offersToShow.map((o) => {
+                  const safeOfferUrl = toSafeHttpUrl(o.eshopUrl);
+                  const isCheapest =
+                    pricedOfferCount > 1 &&
+                    cheapestOffer !== null &&
+                    o.region === cheapestOffer.region;
+                  return (
+                    <tr key={o.region}>
+                      <td className="py-2 px-3 text-[#edeff2]">
+                        {o.region}
+                        {isCheapest && (
+                          <span className="ml-1.5 text-[10px] text-[#3fb978]">
+                            Cheapest
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2 px-3 text-[#9ba3b0]">
+                        {o.salesStatus}
+                        {o.discountPct > 0 && !game.isDiscountSpam
+                          ? ` (-${o.discountPct}%)`
+                          : ""}
+                      </td>
+                      <td className="py-2 px-3 text-[#edeff2]">
+                        {o.priceUsdEquiv != null
+                          ? formatPriceFromUsd(
+                              o.priceUsdEquiv,
+                              selectedCountry.countryCode,
+                              fxRates
+                            )
+                          : "—"}
+                      </td>
+                      <td className="py-2 px-3">
+                        {safeOfferUrl ? (
+                          <a
+                            href={safeOfferUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[#9ba3b0] hover:text-[#edeff2]"
+                          >
+                            eShop <ExternalLink className="w-3 h-3" />
+                          </a>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>

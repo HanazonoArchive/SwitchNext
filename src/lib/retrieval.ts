@@ -12,6 +12,7 @@ import {
   retrieveColdCandidatesFromSql,
   searchColdGamesFromSql,
 } from "./catalog/sqlFastPath";
+import { getEffectiveDiscountPct, getEffectivePriceUsd } from "./pricing";
 import { rankCandidatesWithMMR } from "./ranking/mmrRanker";
 import { collectWeightedTags, normalizeGenreAlias } from "./ranking/text";
 import { ACRONYM_ALIASES, isAdvisoryPrompt, scoreGameQuery } from "./searchMatch";
@@ -156,7 +157,7 @@ function sortRankedGames(
     });
   } else if (sortBy !== "recommended") {
     const getEffPrice = (r: RankedGame) =>
-      r.game.lowestSaleUsdEquiv ?? r.game.lowestPriceUsdEquiv ?? 9999;
+      getEffectivePriceUsd(r.game) ?? 9999;
     ordered.sort((a, b) => {
       switch (sortBy) {
         case "highest_match":
@@ -176,7 +177,9 @@ function sortRankedGames(
         case "lowest_price":
           return getEffPrice(a) - getEffPrice(b);
         case "biggest_discount":
-          return b.game.bestDiscountPct - a.game.bestDiscountPct;
+          return (
+            getEffectiveDiscountPct(b.game) - getEffectiveDiscountPct(a.game)
+          );
         case "shortest":
           return (a.game.hltbMainH ?? 999) - (b.game.hltbMainH ?? 999);
         case "newest":

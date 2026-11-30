@@ -1,3 +1,4 @@
+import { isActiveOnsaleOffer, resolveGamePricing } from "../../src/lib/pricing";
 import { extractMechanicsFromText, normalizeText } from "../../src/lib/scoring";
 import { sanitizeEnglishTags } from "../../src/lib/tags";
 import type { GameRecord, SlopRisk, SwitchPerfTier } from "../../src/lib/types";
@@ -130,6 +131,7 @@ export function mergeRawSources(params: {
   const byAltName = new Map<string, MergedGameCandidate>();
   const byCodeCore = new Map<string, MergedGameCandidate>();
   const slugCounts = new Map<string, number>();
+  const activeDigitalRecords = new WeakSet<MergedGameCandidate>();
 
   const registerRecordIndices = (
     rec: MergedGameCandidate,
@@ -520,20 +522,9 @@ export function mergeRawSources(params: {
       (target.regionsAvailable.includes("EU") &&
         (item.supportedLanguages.length === 0 || item.supportsEnglish));
 
-    if (item.priceUsdEquiv != null) {
-      if (item.salePrice != null && item.regularPrice != null && item.salePrice < item.regularPrice) {
-        target.lowestSaleUsdEquiv =
-          target.lowestSaleUsdEquiv == null
-            ? item.priceUsdEquiv
-            : Math.min(target.lowestSaleUsdEquiv, item.priceUsdEquiv);
-      } else {
-        target.lowestPriceUsdEquiv =
-          target.lowestPriceUsdEquiv == null
-            ? item.priceUsdEquiv
-            : Math.min(target.lowestPriceUsdEquiv, item.priceUsdEquiv);
-      }
+    if (!item.isDelisted && item.digitalVersion) {
+      activeDigitalRecords.add(target);
     }
-    target.bestDiscountPct = Math.max(target.bestDiscountPct, item.discountPct);
 
     const existingOfferIdx = target.offers.findIndex((o) => o.region === item.region);
     const offerPayload = {
@@ -553,6 +544,51 @@ export function mergeRawSources(params: {
       target.offers[existingOfferIdx] = offerPayload;
     } else {
       target.offers.push(offerPayload);
+    }
+  }
+
+  for (const rec of uniqueRecords) {
+    if (rec.offers.length === 0) continue;
+
+    const activeOffers = rec.offers.filter(isActiveOnsaleOffer);
+    const hasActiveDigital = activeDigitalRecords.has(rec);
+    const pricing = resolveGamePricing({
+      offers: rec.offers,
+      isDelisted: activeOffers.length === 0,
+      hasPhysical: rec.hasPhysical,
+      physicalOnly: rec.hasPhysical && !hasActiveDigital,
+      lowestPriceUsdEquiv: null,
+      lowestSaleUsdEquiv: null,
+      bestDiscountPct: 0,
+      isDiscountSpam: false,
+      regionsAvailable: rec.regionsAvailable,
+    });
+
+    rec.isDelisted = pricing.isDelisted;
+    rec.physicalOnly =
+      rec.hasPhysical && !hasActiveDigital && pricing.pricedActiveOffers.length === 0;
+
+    if (pricing.isDelisted || pricing.pricedActiveOffers.length === 0) {
+      rec.lowestPriceUsdEquiv = null;
+      rec.lowestSaleUsdEquiv = null;
+      rec.bestDiscountPct = 0;
+      continue;
+    }
+
+    const nonSaleUsdValues = pricing.pricedActiveOffers
+      .filter((o) => o.discountPct <= 0 || o.salePrice == null)
+      .map((o) => o.priceUsdEquiv!)
+      .filter((v) => v >= 0);
+
+    rec.lowestPriceUsdEquiv =
+      nonSaleUsdValues.length > 0 ? Math.min(...nonSaleUsdValues) : null;
+
+    if (pricing.cheapestOffer && pricing.cheapestOffer.discountPct > 0) {
+      rec.lowestSaleUsdEquiv = pricing.effectivePriceUsd;
+      rec.bestDiscountPct = pricing.effectiveDiscountPct;
+    } else {
+      rec.lowestSaleUsdEquiv = null;
+      rec.bestDiscountPct = 0;
     }
   }
 

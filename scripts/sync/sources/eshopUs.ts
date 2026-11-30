@@ -1,6 +1,11 @@
 import { getGamesAmerica, type GameUS } from "nintendo-switch-eshop";
 import { getReleaseYearCeiling } from "../dateBounds";
-import { convertToUsd, type FxRates, type NormalizedEshopItem } from "./fx";
+import {
+  backfillMissingPricesFromNintendoApi,
+  convertToUsd,
+  type FxRates,
+  type NormalizedEshopItem,
+} from "./fx";
 
 /**
  * Prioritizes Switch 2 listings, newer release years, full-price >= $4.99
@@ -45,9 +50,19 @@ export async function fetchUsEshopCatalog(
     const sorted = [...allRaw].filter(isRealGame).sort(compareUsCatalogGames);
 
     const releaseYearCeiling = getReleaseYearCeiling();
-    return sorted.slice(0, limit).map((g) => {
-      const reg = typeof g.msrp === "number" ? g.msrp : null;
-      const sale = typeof g.salePrice === "number" ? g.salePrice : null;
+    const mapped = sorted.slice(0, limit).map((g) => {
+      const reg =
+        typeof g.msrp === "number" && Number.isFinite(g.msrp) && g.msrp >= 0
+          ? g.msrp
+          : null;
+      const rawSale =
+        typeof g.salePrice === "number" &&
+        Number.isFinite(g.salePrice) &&
+        g.salePrice >= 0
+          ? g.salePrice
+          : null;
+      const sale =
+        rawSale !== null && (reg === null || rawSale < reg) ? rawSale : null;
       const effective = sale ?? reg;
       const disc =
         reg && sale !== null && reg > 0 && sale < reg
@@ -94,8 +109,20 @@ export async function fetchUsEshopCatalog(
         eshopUrl: g.url ? `https://www.nintendo.com${g.url}` : null,
         coverUrl: g.horizontalHeaderImage || g.boxart || null,
         excerpt: g.description ?? null,
-      };
+      } satisfies NormalizedEshopItem;
     });
+
+    await backfillMissingPricesFromNintendoApi({
+      items: mapped,
+      country: "US",
+      lang: "en",
+      currency: "USD",
+      fx,
+      markNotFoundPhysicalAsDelisted: true,
+      includeDelistedTargets: true,
+    });
+
+    return mapped;
   } catch (err) {
     console.warn("[eShop US] Non-fatal fetch warning:", err);
     return [];
