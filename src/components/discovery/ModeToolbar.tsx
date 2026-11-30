@@ -31,7 +31,7 @@ export function ModeToolbar({
   onRefresh: () => void;
 }) {
   return (
-    <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-3 pb-3 border-b border-[#252a34]">
+    <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-3 pb-3 border-b border-[#252a34]">
       <div className="flex flex-col gap-1.5 min-w-0">
         {[DISCOVERY_MODES.slice(0, 6), DISCOVERY_MODES.slice(6)].map(
           (rowModes, rowIdx) => (
