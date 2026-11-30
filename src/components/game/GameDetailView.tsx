@@ -134,9 +134,6 @@ export function GameDetailView({
             ratingDisplay={meta.ratingDisplay}
             ratingTooltip={meta.ratingTooltip}
             ratingStyle={meta.ratingStyle}
-            countryCode={prefs.countryCode}
-            fxRates={fxRates}
-            isLoadingLivePrices={isLoadingLivePrices}
             libraryStatus={libraryStatusMap.get(game.id)}
             onLibraryAction={setLibraryStatus}
           />

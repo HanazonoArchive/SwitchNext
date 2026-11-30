@@ -4,8 +4,6 @@ import { useState } from "react";
 import Image from "next/image";
 import { Check, Heart, X } from "lucide-react";
 import { getOptimizedCoverUrl } from "@/lib/coverUrl";
-import { formatPriceFromUsd, getEshopCountry } from "@/lib/currency";
-import { getDossierDisplayOffers } from "@/lib/pricing";
 import { isUnratedGame } from "@/lib/ratingStyle";
 import type { RatingVisualStyle } from "@/lib/ratingStyle";
 import type { GameRecord, LibraryStatus } from "@/lib/types";
@@ -43,16 +41,13 @@ const LIBRARY_ACTIONS: Array<{
 
 /**
  * Hero summary band matching SwitchNext's bordered dark-tool aesthetic:
- * large thumbnail beside title, publisher/release/format chips, best price, and library actions.
+ * large thumbnail beside title, publisher/year/type metadata, format chips, and library actions.
  */
 export function DossierHero({
   game,
   ratingDisplay,
   ratingTooltip,
   ratingStyle,
-  countryCode,
-  fxRates,
-  isLoadingLivePrices = false,
   libraryStatus,
   onLibraryAction,
 }: {
@@ -60,9 +55,6 @@ export function DossierHero({
   ratingDisplay: string;
   ratingTooltip: string;
   ratingStyle: RatingVisualStyle;
-  countryCode: string;
-  fxRates: Record<string, number>;
-  isLoadingLivePrices?: boolean;
   libraryStatus?: LibraryStatus;
   onLibraryAction: (game: GameRecord, status: LibraryStatus) => void;
 }) {
@@ -72,9 +64,6 @@ export function DossierHero({
     failedUrl && failedUrl === optimized && game.coverUrl !== optimized
       ? game.coverUrl
       : optimized;
-
-  const selectedCountry = getEshopCountry(countryCode);
-  const { cheapestOffer, allDelisted } = getDossierDisplayOffers(game);
 
   const releaseYear = game.switchReleaseYear ?? game.firstReleaseYear;
   const tierLabel = formatTierLabel(game.productionTier);
@@ -109,7 +98,7 @@ export function DossierHero({
   return (
     <section className="rounded-md border border-[#252a34] bg-[#15181e] p-4 sm:p-5">
       <div className="flex flex-col md:flex-row gap-5 md:items-stretch">
-        <div className="relative w-full md:w-[340px] lg:w-[400px] aspect-video shrink-0 rounded border border-[#252a34] bg-[#0b0d11] overflow-hidden">
+        <div className="relative w-full md:w-[320px] lg:w-[360px] aspect-video shrink-0 rounded border border-[#252a34] bg-[#0b0d11] overflow-hidden">
           {coverSrc && failedUrl !== coverSrc ? (
             <Image
               src={coverSrc}
@@ -118,7 +107,7 @@ export function DossierHero({
               unoptimized
               loading="eager"
               decoding="async"
-              sizes="(max-width: 768px) 100vw, 400px"
+              sizes="(max-width: 768px) 100vw, 360px"
               onError={() => setFailedUrl(coverSrc)}
               className="object-cover"
             />
@@ -175,48 +164,28 @@ export function DossierHero({
             )}
           </div>
 
-          <div className="space-y-3">
-            {cheapestOffer && cheapestOffer.priceUsdEquiv != null ? (
-              <div className="text-base font-mono font-semibold tabular-nums text-[#edeff2]">
-                {formatPriceFromUsd(
-                  cheapestOffer.priceUsdEquiv,
-                  selectedCountry.countryCode,
-                  fxRates
-                )}
-              </div>
-            ) : (
-              <div className="text-xs font-mono text-[#68707d]">
-                {isLoadingLivePrices
-                  ? "Checking price..."
-                  : allDelisted
-                    ? "Delisted on eShop"
-                    : "No eShop price recorded"}
-              </div>
+          <div className="grid grid-cols-3 gap-2">
+            {LIBRARY_ACTIONS.map(
+              ({ status, label, icon: Icon, activeClass, iconClass }) => {
+                const isActive = libraryStatus === status;
+                return (
+                  <button
+                    key={status}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => onLibraryAction(game, status)}
+                    className={`inline-flex w-full items-center justify-center gap-1.5 px-3 py-2 rounded border text-xs font-medium transition-colors ${
+                      isActive
+                        ? activeClass
+                        : "border-[#252a34] bg-[#0e1014] hover:border-[#3c4454] text-[#edeff2]"
+                    }`}
+                  >
+                    <Icon className={`w-3.5 h-3.5 shrink-0 ${iconClass}`} />{" "}
+                    <span className="truncate">{label}</span>
+                  </button>
+                );
+              }
             )}
-
-            <div className="grid grid-cols-3 gap-2">
-              {LIBRARY_ACTIONS.map(
-                ({ status, label, icon: Icon, activeClass, iconClass }) => {
-                  const isActive = libraryStatus === status;
-                  return (
-                    <button
-                      key={status}
-                      type="button"
-                      aria-pressed={isActive}
-                      onClick={() => onLibraryAction(game, status)}
-                      className={`inline-flex w-full items-center justify-center gap-1.5 px-3 py-2 rounded border text-xs font-medium transition-colors ${
-                        isActive
-                          ? activeClass
-                          : "border-[#252a34] bg-[#0e1014] hover:border-[#3c4454] text-[#edeff2]"
-                      }`}
-                    >
-                      <Icon className={`w-3.5 h-3.5 shrink-0 ${iconClass}`} />{" "}
-                      <span className="truncate">{label}</span>
-                    </button>
-                  );
-                }
-              )}
-            </div>
           </div>
         </div>
       </div>
