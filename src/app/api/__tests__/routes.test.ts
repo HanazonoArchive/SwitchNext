@@ -15,6 +15,7 @@ import {
   isValidEshopCountryCode,
 } from "@/lib/currency";
 import { setCachedJson } from "@/lib/cache";
+import { resetRateLimitStateForTests } from "@/lib/rateLimit";
 import { PLAY_MOOD_PRESETS } from "@/lib/storage/playMoodPresets";
 import { DiscoverRequestSchema } from "../discover/schema";
 import type { DiscoverResponse } from "@/lib/types";
@@ -1014,5 +1015,82 @@ describe("API Route Integration Tests", () => {
     const directData = (await directRes.json()) as DiscoverResponse;
     expect(directData.browseResults[0]?.game.title).toContain("Breath of the Wild");
     expect(Math.round(directData.browseResults[0]?.scores.tasteMatch ?? 0)).toBeGreaterThanOrEqual(85);
+  });
+
+  it("POST /api/translate enforces the daily global cap (429) across both Redis and fallback backends", async () => {
+    const prevCap = process.env.TRANSLATE_DAILY_CAP;
+    const prevUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const prevToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    resetRateLimitStateForTests();
+    process.env.TRANSLATE_DAILY_CAP = "2";
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+
+    const jpText = "未知の惑星を探索するアクションアドベンチャー。";
+    await setCachedJson(
+      `tr:${createHash("sha256").update(jpText).digest("hex")}`,
+      { translated: "An action adventure where you explore an unknown planet." },
+      24
+    );
+
+    try {
+      const makeTranslateReq = (ip: string) =>
+        translatePost(
+          new Request("http://localhost:3000/api/translate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-forwarded-for": ip },
+            body: JSON.stringify({ text: jpText }),
+          })
+        );
+
+      expect((await makeTranslateReq("10.0.1.1")).status).toBe(200);
+      expect((await makeTranslateReq("10.0.1.2")).status).toBe(200);
+      const blocked = await makeTranslateReq("10.0.1.3");
+      expect(blocked.status).toBe(429);
+      expect(blocked.headers.get("Retry-After")).toBeTruthy();
+
+      // Verify Redis-backed daily cap returns 429 once Upstash counter exceeds cap
+      process.env.UPSTASH_REDIS_REST_URL = "https://redis.example.upstash.io";
+      process.env.UPSTASH_REDIS_REST_TOKEN = "test-redis-token";
+      let dailyRedisCount = 0;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_url: unknown, init?: RequestInit) => {
+          const ops = JSON.parse(String(init?.body ?? "[]")) as string[][];
+          if (ops[0]?.[0] === "INCR") {
+            const key = String(ops[0]?.[1] ?? "");
+            if (key.includes("translate:daily") || key.includes("cap:tr:")) {
+              dailyRedisCount += 1;
+              return new Response(
+                JSON.stringify([{ result: dailyRedisCount }, { result: 600 }]),
+                { status: 200, headers: { "Content-Type": "application/json" } }
+              );
+            }
+            return new Response(
+              JSON.stringify([{ result: 1 }, { result: 600 }]),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            );
+          }
+          return new Response(JSON.stringify([{ result: 1 }]), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        })
+      );
+
+      expect((await makeTranslateReq("10.0.2.1")).status).toBe(200);
+      expect((await makeTranslateReq("10.0.2.2")).status).toBe(200);
+      const redisBlocked = await makeTranslateReq("10.0.2.3");
+      expect(redisBlocked.status).toBe(429);
+    } finally {
+      vi.unstubAllGlobals();
+      resetRateLimitStateForTests();
+      if (prevCap === undefined) delete process.env.TRANSLATE_DAILY_CAP;
+      else process.env.TRANSLATE_DAILY_CAP = prevCap;
+      if (prevUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+      else process.env.UPSTASH_REDIS_REST_URL = prevUrl;
+      if (prevToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      else process.env.UPSTASH_REDIS_REST_TOKEN = prevToken;
+    }
   });
 });

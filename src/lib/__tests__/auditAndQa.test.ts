@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   formatHiddenGemHint,
   formatTrackRecordHint,
@@ -229,19 +229,66 @@ describe("White-Box, Black-Box & Non-Functional QA Suite", () => {
       }
     });
 
-    it("enforces sanitizer and IP rate-limit boundaries accurately", () => {
+    it("enforces sanitizer, in-memory IP rate-limit, and mocked Upstash Redis rate-limit boundaries", async () => {
       expect(sanitizeTextInput("test\u0000\u001F   ok", 10)).toBe("test ok");
       expect(toSafeHttpUrl("data:text/html,<script>1</script>")).toBeNull();
       expect(
         toSafeHttpUrl("https://www.nintendo.com/us/store/", ["nintendo.com"])
       ).toBe("https://www.nintendo.com/us/store/");
 
-      const uniqueIp = "test-audit-ip-rate-limit";
-      expect(checkIpRateLimit(uniqueIp, 2).allowed).toBe(true);
-      expect(checkIpRateLimit(uniqueIp, 2).allowed).toBe(true);
-      const blocked = checkIpRateLimit(uniqueIp, 2);
-      expect(blocked.allowed).toBe(false);
-      expect(blocked.retryAfterSec).toBeGreaterThanOrEqual(1);
+      const prevUrl = process.env.UPSTASH_REDIS_REST_URL;
+      const prevToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+      delete process.env.UPSTASH_REDIS_REST_URL;
+      delete process.env.UPSTASH_REDIS_REST_TOKEN;
+
+      try {
+        const uniqueIp = "test-audit-ip-rate-limit";
+        const r1 = await checkIpRateLimit(uniqueIp, 2);
+        const r2 = await checkIpRateLimit(uniqueIp, 2);
+        expect(r1.allowed).toBe(true);
+        expect(r1.backend).toBe("memory");
+        expect(r2.allowed).toBe(true);
+        const blocked = await checkIpRateLimit(uniqueIp, 2);
+        expect(blocked.allowed).toBe(false);
+        expect(blocked.backend).toBe("memory");
+        expect(blocked.retryAfterSec).toBeGreaterThanOrEqual(1);
+
+        // Upstash Redis REST backend via mocked fetch client
+        process.env.UPSTASH_REDIS_REST_URL = "https://redis.example.upstash.io";
+        process.env.UPSTASH_REDIS_REST_TOKEN = "test-redis-token";
+        let redisCount = 0;
+        const redisFetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+          const ops = JSON.parse(String(init?.body ?? "[]")) as string[][];
+          if (ops[0]?.[0] === "INCR") {
+            redisCount += 1;
+            return new Response(
+              JSON.stringify([{ result: redisCount }, { result: redisCount === 1 ? -1 : 450 }]),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            );
+          }
+          return new Response(JSON.stringify([{ result: 1 }]), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        });
+        vi.stubGlobal("fetch", redisFetch);
+
+        const redis1 = await checkIpRateLimit("redis-ip", 2);
+        const redis2 = await checkIpRateLimit("redis-ip", 2);
+        const redis3 = await checkIpRateLimit("redis-ip", 2);
+        expect(redis1.allowed).toBe(true);
+        expect(redis1.backend).toBe("redis");
+        expect(redis2.allowed).toBe(true);
+        expect(redis3.allowed).toBe(false);
+        expect(redis3.backend).toBe("redis");
+        expect(redis3.retryAfterSec).toBeGreaterThanOrEqual(1);
+      } finally {
+        vi.unstubAllGlobals();
+        if (prevUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+        else process.env.UPSTASH_REDIS_REST_URL = prevUrl;
+        if (prevToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+        else process.env.UPSTASH_REDIS_REST_TOKEN = prevToken;
+      }
     });
   });
 

@@ -19,7 +19,7 @@ export async function GET(request?: Request): Promise<Response> {
         { status: 400 }
       );
     }
-    const rate = checkIpRateLimit(`${ip}:fx`, 120);
+    const rate = await checkIpRateLimit(`${ip}:fx`, 120);
     if (!rate.allowed) {
       logSecurityEvent("/api/fx", ip, "rate_limit_exceeded");
       return Response.json(

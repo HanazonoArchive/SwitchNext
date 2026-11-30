@@ -47,7 +47,10 @@ export function toSafeHttpUrl(
 
 /**
  * Extracts a sanitized client IP identifier for rate-limit and audit logging.
- * Prefers platform-overwritten single-IP headers before falling back to X-Forwarded-For.
+ * Prefers platform-overwritten single-IP headers (`cf-connecting-ip`,
+ * `x-vercel-forwarded-for`, `x-real-ip`) before falling back to `x-forwarded-for`.
+ * Note: reading `x-forwarded-for` is only safe behind a trusted reverse proxy
+ * configured to strip or overwrite client-supplied forwarding headers.
  */
 export function getClientIp(request: Request): string {
   const platformIp =

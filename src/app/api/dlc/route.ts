@@ -50,7 +50,7 @@ export async function GET(req: Request): Promise<Response> {
     );
   }
 
-  const rate = checkIpRateLimit(`${ip}:dlc`, 90);
+  const rate = await checkIpRateLimit(`${ip}:dlc`, 90);
   if (!rate.allowed) {
     logSecurityEvent("/api/dlc", ip, "rate_limit_exceeded");
     return Response.json(

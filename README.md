@@ -147,6 +147,10 @@ Configure `.env` with your credentials:
 | `SELECTOR_LLM_BASE_URL` / `SELECTOR_LLM_MODEL` / `SELECTOR_LLM_API_KEY` | Optional | Any OpenAI-compatible selector endpoint (DeepSeek, Groq, Ollama, etc.) |
 | `SELECTOR_LLM_DISABLED` | Optional | Set `true` to run 100% locally using deterministic math (`0` LLM tokens) |
 | `RAWG_API_KEY` | Optional | Secondary metadata enrichment key |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Optional | Shared Redis rate limiter for multi-instance serverless deployments |
+| `TRANSLATE_DAILY_CAP` | Optional | Global daily cap on `/api/translate` calls (defaults to `2000`) |
+
+> **Supported Deployment Targets & Proxy Trust**: SwitchNext prefers platform-managed single-IP headers (`cf-connecting-ip`, `x-vercel-forwarded-for`, `x-real-ip`) and falls back to `x-forwarded-for`. Deploy behind **Vercel**, **Cloudflare**, or a reverse proxy configured to overwrite `x-forwarded-for` so clients cannot spoof rate-limit buckets; configure `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` on multi-instance serverless hosts.
 
 ### 3. Database Setup & Initial Catalog Sync
 

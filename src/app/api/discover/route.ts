@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     });
   }
 
-  const rate = checkIpRateLimit(`${ip}:discover`);
+  const rate = await checkIpRateLimit(`${ip}:discover`);
   if (!rate.allowed) {
     logSecurityEvent("/api/discover", ip, "rate_limit_exceeded");
     return Response.json(

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { checkIpRateLimit } from "@/lib/rateLimit";
+import { checkIpRateLimit, checkTranslateDailyCap } from "@/lib/rateLimit";
 import {
   getClientIp,
   logSecurityEvent,
@@ -26,12 +26,23 @@ const TranslateRequestSchema = z
 
 export async function POST(req: Request): Promise<Response> {
   const ip = getClientIp(req);
-  const rate = checkIpRateLimit(`${ip}:translate`, 60);
+  const rate = await checkIpRateLimit(`${ip}:translate`, 60);
   if (!rate.allowed) {
     logSecurityEvent("/api/translate", ip, "rate_limit_exceeded");
     return Response.json(
       { error: `Rate limit exceeded. Try again in ${rate.retryAfterSec}s.` },
       { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } }
+    );
+  }
+
+  const dailyCap = await checkTranslateDailyCap();
+  if (!dailyCap.allowed) {
+    logSecurityEvent("/api/translate", ip, "translate_daily_cap_exceeded");
+    return Response.json(
+      {
+        error: `Daily translation cap reached. Try again in ${dailyCap.retryAfterSec}s.`,
+      },
+      { status: 429, headers: { "Retry-After": String(dailyCap.retryAfterSec) } }
     );
   }
 

@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const rate = checkIpRateLimit(`${ip}:games`);
+  const rate = await checkIpRateLimit(`${ip}:games`);
   if (!rate.allowed) {
     logSecurityEvent("/api/games", ip, "rate_limit_exceeded");
     return Response.json(
