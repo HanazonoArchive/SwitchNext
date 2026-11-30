@@ -288,7 +288,8 @@ export async function fetchJpEshopCatalog(
       currency: "JPY",
       fx,
       includeDelistedTargets: false,
-      verifyAllWithNsuid: true,
+      verifyMissingAndDiscounted: true,
+      maxItems: 300,
     });
   } catch (err) {
     console.warn("[eShop JP] Non-fatal fetch warning:", err);

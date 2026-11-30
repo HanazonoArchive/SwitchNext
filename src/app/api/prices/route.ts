@@ -169,7 +169,9 @@ export async function GET(req: Request): Promise<Response> {
       }
     }
 
-    await setCachedJson(cacheKey, { offers }, 0.5, false);
+    if (offers.length > 0) {
+      await setCachedJson(cacheKey, { offers }, 0.5, false);
+    }
     return Response.json({ offers, cached: false });
   } catch (err) {
     console.warn("[/api/prices] Non-fatal live price lookup failure:", err);

@@ -845,6 +845,21 @@ describe("White-Box, Black-Box & Non-Functional QA Suite", () => {
         label: "$14.99",
         isSale: false,
       });
+
+      const cartridgeOnlyGame = {
+        ...recoveredNullPrice,
+        isDelisted: false,
+        hasPhysical: true,
+        physicalOnly: false,
+        offers: [
+          { ...recoveredNullPrice.offers[0], priceUsdEquiv: null },
+          { ...recoveredNullPrice.offers[1], salesStatus: "delisted", priceUsdEquiv: null },
+        ],
+      };
+      expect(formatPriceBadge(cartridgeOnlyGame, "US", DEFAULT_USD_FX_RATES)).toEqual({
+        label: "Cartridge Only",
+        isSale: false,
+      });
     });
   });
 });

@@ -10,6 +10,7 @@ export interface FetchLivePricesOptions {
   maxItems?: number;
   concurrency?: number;
   timeoutMs?: number;
+  delayMsBetweenBatches?: number;
 }
 
 function parsePriceValue(raw: string | number | null | undefined): number | null {
@@ -20,7 +21,8 @@ function parsePriceValue(raw: string | number | null | undefined): number | null
 
 /**
  * Fetches live storefront prices & sales_status in batches of 50 NSUIDs from
- * Nintendo's public `api.ec.nintendo.com/v1/price` API.
+ * Nintendo's public `api.ec.nintendo.com/v1/price` API, aborting immediately on
+ * HTTP 403/429 throttling so callers fall back cleanly without hammering upstream.
  */
 export async function fetchLiveNintendoPrices(
   country: "US" | "GB" | "JP",
@@ -47,18 +49,28 @@ export async function fetchLiveNintendoPrices(
     batches.push(cappedIds.slice(i, i + 50));
   }
 
-  const concurrency = Math.max(1, Math.min(12, options.concurrency ?? 6));
+  const concurrency = Math.max(1, Math.min(4, options.concurrency ?? 2));
   const timeoutMs = options.timeoutMs ?? 8000;
+  const delayMs = Math.max(0, options.delayMsBetweenBatches ?? 0);
   let nextIdx = 0;
+  let throttled = false;
 
   async function worker(): Promise<void> {
-    while (true) {
+    while (!throttled) {
       const idx = nextIdx++;
       if (idx >= batches.length) return;
+      if (delayMs > 0 && idx > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        if (throttled) return;
+      }
       const batch = batches[idx];
       const url = `https://api.ec.nintendo.com/v1/price?country=${country}&lang=${lang}&ids=${batch.join(",")}`;
       try {
         const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+        if (res.status === 403 || res.status === 429) {
+          throttled = true;
+          return;
+        }
         if (!res.ok) continue;
         const json = (await res.json()) as {
           prices?: Array<{

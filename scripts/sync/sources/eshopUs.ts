@@ -120,7 +120,8 @@ export async function fetchUsEshopCatalog(
       fx,
       markNotFoundPhysicalAsDelisted: true,
       includeDelistedTargets: true,
-      verifyAllWithNsuid: true,
+      verifyMissingAndDiscounted: true,
+      maxItems: 500,
     });
 
     return mapped;

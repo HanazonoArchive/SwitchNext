@@ -107,17 +107,23 @@ export function resolveGamePricing(game: PricingGameInput): ResolvedGamePricing 
     );
     const cheapestOffer = pricedActiveOffers[0] ?? null;
 
+    const hasDelistedOffer = offers.some((o) => !isActiveOnsaleOffer(o));
+    const isUnpricedPhysicalCartridgeOnly =
+      pricedActiveOffers.length === 0 &&
+      game.hasPhysical &&
+      (hasDelistedOffer || (game.isDelisted && game.physicalOnly));
+
     const isDelisted =
       pricedActiveOffers.length > 0
         ? false
-        : activeOffers.length === 0 || (game.isDelisted && game.physicalOnly);
+        : activeOffers.length === 0 || isUnpricedPhysicalCartridgeOnly;
 
     const physicalOnly =
       !game.hasPhysical
         ? false
         : pricedActiveOffers.length > 0
           ? false
-          : Boolean(game.physicalOnly);
+          : Boolean(game.physicalOnly || isUnpricedPhysicalCartridgeOnly);
 
     const effectivePriceUsd =
       isDelisted || !cheapestOffer ? null : getOfferUsdEquiv(cheapestOffer);

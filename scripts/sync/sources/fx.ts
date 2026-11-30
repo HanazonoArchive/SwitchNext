@@ -89,23 +89,41 @@ export async function backfillMissingPricesFromNintendoApi(params: {
   markNotFoundPhysicalAsDelisted?: boolean;
   includeDelistedTargets?: boolean;
   verifyAllWithNsuid?: boolean;
+  verifyMissingAndDiscounted?: boolean;
+  maxItems?: number;
 }): Promise<void> {
-  const targets = params.items.filter(
+  const candidates = params.items.filter(
     (item) =>
       Boolean(item.nsuid) &&
-      (params.verifyAllWithNsuid || item.priceUsdEquiv == null) &&
+      (params.verifyAllWithNsuid
+        ? true
+        : params.verifyMissingAndDiscounted
+          ? item.priceUsdEquiv == null || item.discountPct > 0
+          : item.priceUsdEquiv == null) &&
       (params.includeDelistedTargets ? true : !item.isDelisted)
   );
-  if (targets.length === 0) return;
+  if (candidates.length === 0) return;
+
+  // Prioritize unpriced entries before verifying active discounts within bounded cap
+  const sortedTargets = [...candidates].sort((a, b) => {
+    const aMissing = a.priceUsdEquiv == null ? 0 : 1;
+    const bMissing = b.priceUsdEquiv == null ? 0 : 1;
+    if (aMissing !== bMissing) return aMissing - bMissing;
+    return b.discountPct - a.discountPct;
+  });
 
   const livePrices = await fetchLiveNintendoPrices(
     params.country,
     params.lang,
-    targets.map((item) => item.nsuid!),
-    { concurrency: 6 }
+    sortedTargets.map((item) => item.nsuid!),
+    {
+      concurrency: 1,
+      delayMsBetweenBatches: 150,
+      maxItems: params.maxItems ?? 500,
+    }
   );
 
-  for (const item of targets) {
+  for (const item of sortedTargets) {
     const live = livePrices.get(item.nsuid!);
     if (!live) continue;
     if (live.salesStatus === "onsale" && live.regularPrice != null) {

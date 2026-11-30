@@ -7,6 +7,7 @@ import {
   backfillMissingPricesFromNintendoApi,
   convertToUsd,
   extractProductCodeCore,
+  fetchLiveNintendoPrices,
   type NormalizedEshopItem,
 } from "../sources/fx";
 import { buildEuRecentSolrFq, convertEuSolrDoc } from "../sources/eshopEu";
@@ -796,6 +797,21 @@ describe("Ingestion, Deduplication & Anti-Slop Sync Tests", () => {
 
       expect(items[2].isDelisted).toBe(true);
       expect(items[2].digitalVersion).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("aborts further ec.nintendo.com price batches immediately on HTTP 403 throttling", async () => {
+    const fetchMock = vi.fn(async () => new Response("Access Denied", { status: 403 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const ids = Array.from({ length: 120 }, (_, i) => String(70010000000001 + i));
+      const res = await fetchLiveNintendoPrices("US", "en", ids, {
+        concurrency: 1,
+      });
+      expect(res.size).toBe(0);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     } finally {
       vi.unstubAllGlobals();
     }
