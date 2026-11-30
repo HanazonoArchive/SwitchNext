@@ -119,6 +119,7 @@ export const games = pgTable(
     handHoldingLevel: smallint("hand_holding_level"),
     switchPerfTier: text("switch_perf_tier").notNull().default("unknown"), // solid_60 | stable_30 | compromised | cloud | unknown
     oneLineHook: text("one_line_hook"),
+    isStale: boolean("is_stale").notNull().default(false),
     enrichedAt: timestamp("enriched_at"),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
 
@@ -180,6 +181,7 @@ export const syncRuns = pgTable("sync_runs", {
   source: text("source").notNull(),
   cursorUpdatedAt: integer("cursor_updated_at"),
   fxRatesJson: jsonb("fx_rates_json"),
+  regionCountsJson: jsonb("region_counts_json"),
   itemsProcessed: integer("items_processed").notNull().default(0),
   warnings: text("warnings").array().notNull().default([]),
   startedAt: timestamp("started_at").defaultNow().notNull(),

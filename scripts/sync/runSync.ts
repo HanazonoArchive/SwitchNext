@@ -165,6 +165,12 @@ async function main() {
     enrichedAtBySlug,
     cursorUpdatedAt: igdbRes.maxUpdatedAt,
     fx,
+    regionCounts: {
+      US: usItems.length,
+      EU: euItems.length,
+      JP: jpItems.length,
+    },
+    isFullSync: limit >= 1500,
   });
 
   const warmedCount = await prewarmDefaultDiscoverCache({

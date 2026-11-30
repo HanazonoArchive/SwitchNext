@@ -20,11 +20,12 @@ export function escapeLikePattern(raw: string): string {
 }
 
 /**
- * Excludes standalone DLC passes and upgrade packs while leaving base titles
- * and complete editions eligible for discovery and search.
+ * Excludes stale sync rows and standalone DLC passes/upgrade packs while keeping
+ * active base titles and complete editions eligible for discovery and search.
  */
 export function buildNotStandaloneDlcCondition(): SQL {
   return and(
+    eq(games.isStale, false),
     ne(games.editionType, "dlc"),
     sql`${games.title} !~* '(シーズンパス|追加パック|追加コンテンツ|エキスパンション|expansion pass|season pass|upgrade pack)'`
   )!;

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { classifyEditionType, deriveCanonicalGameId } from "../antiSlop";
 import { getEuRecentDateWindow, getReleaseYearCeiling } from "../dateBounds";
+import { computeStaleGameIds, isHealthyFullSyncRun } from "../dbUpsert";
 import { mergeRawSources, scoreMergedCandidates } from "../enrichAndScore";
 import { convertToUsd, extractProductCodeCore } from "../sources/eshop";
 import { buildEuRecentSolrFq } from "../sources/eshopEu";
@@ -387,5 +388,48 @@ describe("Ingestion, Deduplication & Anti-Slop Sync Tests", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("flags stale unmerged slugs after healthy runs while aborting if any region fails or drops sharply", () => {
+    const existingRows = [
+      { id: 1, slug: "piece-by-piece", isStale: false },
+      { id: 2, slug: "ピースバイピース", isStale: false },
+      { id: 3, slug: "already-stale-slug", isStale: true },
+    ];
+    const producedSlugs = new Set(["piece-by-piece"]);
+    const previous = { US: 5000, EU: 4000, JP: 1000 };
+
+    // Healthy full run -> marks unmerged duplicate id=2 stale, skips already-stale id=3
+    expect(
+      computeStaleGameIds({
+        existingRows,
+        producedSlugs,
+        currentRegionCounts: { US: 4800, EU: 3900, JP: 950 },
+        previousRegionCounts: previous,
+      })
+    ).toEqual([2]);
+
+    // Regional outage (JP=0) -> flags nothing
+    expect(
+      computeStaleGameIds({
+        existingRows,
+        producedSlugs,
+        currentRegionCounts: { US: 5000, EU: 4000, JP: 0 },
+        previousRegionCounts: previous,
+      })
+    ).toEqual([]);
+
+    // Severe regional drop (<50% of previous EU) -> flags nothing
+    expect(
+      isHealthyFullSyncRun({ US: 5000, EU: 1200, JP: 1000 }, previous)
+    ).toBe(false);
+    expect(
+      computeStaleGameIds({
+        existingRows,
+        producedSlugs,
+        currentRegionCounts: { US: 5000, EU: 1200, JP: 1000 },
+        previousRegionCounts: previous,
+      })
+    ).toEqual([]);
   });
 });

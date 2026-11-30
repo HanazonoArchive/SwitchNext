@@ -55,7 +55,9 @@ async function loadAvailableGenresFromSql(): Promise<string[]> {
 
   const db = getDb();
   const rows = await withTransientDbRetry(() =>
-    db.execute(sql`SELECT DISTINCT unnest(genres) AS genre FROM ${games}`)
+    db.execute(
+      sql`SELECT DISTINCT unnest(genres) AS genre FROM ${games} WHERE ${games.isStale} = false`
+    )
   );
 
   const genreSet = new Set<string>();

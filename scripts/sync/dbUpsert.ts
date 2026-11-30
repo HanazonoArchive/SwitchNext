@@ -1,4 +1,4 @@
-import { and, isNotNull, notLike, sql } from "drizzle-orm";
+import { and, desc, inArray, isNotNull, notLike, sql } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "../../src/db/client";
 import {
   discoverCache,
@@ -11,6 +11,55 @@ import type { GameRecord } from "../../src/lib/types";
 import type { buildPublisherLegitimacyMap } from "./antiSlop";
 import type { MergedGameCandidate } from "./sourceMerger";
 import type { FxRates } from "./sources/fx";
+
+export interface RegionFetchCounts {
+  US: number;
+  EU: number;
+  JP: number;
+}
+
+/**
+ * Ensures all three regional eShop feeds returned healthy volumes (>= 50% of the
+ * previous run and above minimum floors) before marking absent slugs as stale.
+ */
+export function isHealthyFullSyncRun(
+  current: RegionFetchCounts,
+  previous: RegionFetchCounts | null
+): boolean {
+  if (current.US <= 0 || current.EU <= 0 || current.JP <= 0) return false;
+  if (current.US < 100 || current.EU < 100 || current.JP < 50) return false;
+  if (!previous) return true;
+  const regions: Array<keyof RegionFetchCounts> = ["US", "EU", "JP"];
+  for (const r of regions) {
+    if (previous[r] > 0 && current[r] < previous[r] * 0.5) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Returns IDs of active games whose slugs are no longer produced by the current
+ * merge (e.g. old unmerged katakana duplicates), guarded by regional health checks.
+ */
+export function computeStaleGameIds(params: {
+  existingRows: Array<{ id: number; slug: string; isStale?: boolean }>;
+  producedSlugs: ReadonlySet<string>;
+  currentRegionCounts: RegionFetchCounts;
+  previousRegionCounts: RegionFetchCounts | null;
+}): number[] {
+  if (
+    !isHealthyFullSyncRun(
+      params.currentRegionCounts,
+      params.previousRegionCounts
+    )
+  ) {
+    return [];
+  }
+  return params.existingRows
+    .filter((row) => !row.isStale && !params.producedSlugs.has(row.slug))
+    .map((row) => row.id);
+}
 
 function chunkArray<T>(items: T[], size: number): T[][] {
   const chunks: T[][] = [];
@@ -92,6 +141,8 @@ export async function upsertSyncedCatalogToDb(params: {
   enrichedAtBySlug: Map<string, Date>;
   cursorUpdatedAt: number | null;
   fx: FxRates;
+  regionCounts?: RegionFetchCounts;
+  isFullSync?: boolean;
 }): Promise<void> {
   if (!isDatabaseConfigured()) {
     console.log("[Sync] DATABASE_URL not set; skipping Neon Postgres upsert.");
@@ -219,6 +270,7 @@ export async function upsertSyncedCatalogToDb(params: {
         handHoldingLevel: toSmallInt(g.handHoldingLevel, 1, 5),
         switchPerfTier: g.switchPerfTier,
         oneLineHook: g.oneLineHook,
+        isStale: false,
         enrichedAt: params.enrichedAtBySlug.get(g.slug) ?? null,
       };
     });
@@ -257,6 +309,7 @@ export async function upsertSyncedCatalogToDb(params: {
           postLaunchNote: sql`excluded.post_launch_note`,
           slopRisk: sql`excluded.slop_risk`,
           oneLineHook: sql`excluded.one_line_hook`,
+          isStale: sql`excluded.is_stale`,
           enrichedAt: sql`coalesce(excluded.enriched_at, ${games.enrichedAt})`,
           updatedAt: now,
         },
@@ -324,10 +377,65 @@ export async function upsertSyncedCatalogToDb(params: {
       });
   }
 
+  let recordedRegionCounts: RegionFetchCounts | null = null;
+  if (params.isFullSync !== false && params.regionCounts) {
+    const prevRunRows = await db
+      .select({ regionCountsJson: syncRuns.regionCountsJson })
+      .from(syncRuns)
+      .where(isNotNull(syncRuns.regionCountsJson))
+      .orderBy(desc(syncRuns.id))
+      .limit(1);
+    const rawPrev = prevRunRows[0]?.regionCountsJson as
+      | Partial<RegionFetchCounts>
+      | null
+      | undefined;
+    const previousRegionCounts =
+      rawPrev &&
+      typeof rawPrev.US === "number" &&
+      typeof rawPrev.EU === "number" &&
+      typeof rawPrev.JP === "number"
+        ? { US: rawPrev.US, EU: rawPrev.EU, JP: rawPrev.JP }
+        : null;
+
+    if (isHealthyFullSyncRun(params.regionCounts, previousRegionCounts)) {
+      recordedRegionCounts = params.regionCounts;
+      const existingRows = await db
+        .select({ id: games.id, slug: games.slug, isStale: games.isStale })
+        .from(games);
+      const staleIds = computeStaleGameIds({
+        existingRows,
+        producedSlugs: new Set(uniqueGamesBySlug.keys()),
+        currentRegionCounts: params.regionCounts,
+        previousRegionCounts,
+      });
+
+      for (const staleChunk of chunkArray(staleIds, 500)) {
+        await db
+          .update(games)
+          .set({ isStale: true, updatedAt: now })
+          .where(inArray(games.id, staleChunk));
+        await db
+          .delete(gameEshopOffers)
+          .where(inArray(gameEshopOffers.gameId, staleChunk));
+      }
+      if (staleIds.length > 0) {
+        console.log(
+          `[Sync] Marked ${staleIds.length} stale game rows and pruned their eShop offers.`
+        );
+      }
+    } else {
+      console.warn(
+        "[Sync] Skipping stale cleanup because one or more regional counts dropped below safety threshold.",
+        params.regionCounts
+      );
+    }
+  }
+
   await db.insert(syncRuns).values({
     source: "full-sync",
     cursorUpdatedAt: params.cursorUpdatedAt,
     fxRatesJson: params.fx,
+    regionCountsJson: recordedRegionCounts,
     itemsProcessed: params.scoredGames.length,
     warnings: [],
     finishedAt: new Date(),

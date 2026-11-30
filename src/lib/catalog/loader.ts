@@ -1,4 +1,4 @@
-import { asc, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db/client";
 import { gameEshopOffers, games, publishers } from "@/db/schema";
 import { buildIdfMap, toTfIdfVector } from "../ranking/text";
@@ -34,7 +34,12 @@ export interface CatalogOfferRow {
 export type CatalogGameRow = typeof games.$inferSelect extends infer T
   ? Omit<
       T,
-      "applicationId" | "productCodeCore" | "enrichedAt" | "updatedAt" | "searchTsv"
+      | "applicationId"
+      | "productCodeCore"
+      | "isStale"
+      | "enrichedAt"
+      | "updatedAt"
+      | "searchTsv"
     >
   : never;
 
@@ -248,7 +253,7 @@ async function fetchAndBuildCatalogArtifacts(): Promise<CatalogArtifacts> {
       db
         .select(GAME_CATALOG_PROJECTION)
         .from(games)
-        .where(gt(games.id, lastId))
+        .where(and(eq(games.isStale, false), gt(games.id, lastId)))
         .orderBy(asc(games.id))
         .limit(GAMES_BATCH_SIZE)
     );
