@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Download, Search, Upload } from "lucide-react";
+import { Download, Search, Upload } from "lucide-react";
 import { OverlayScrollArea } from "@/components/OverlayScroll";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { LibraryCatalogList } from "@/components/library/LibraryCatalogList";
@@ -209,12 +208,6 @@ export function LibraryView({
                   className="hidden"
                 />
               </label>
-              <Link
-                href="/browse"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#c94a43] hover:bg-[#b53e38] text-xs font-medium text-white transition-colors"
-              >
-                Browse Unowned <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
             </div>
           </div>
 
