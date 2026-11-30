@@ -45,11 +45,15 @@ function rankAndSortSearchCandidates(
   if (!rawQ) {
     const out = [...preFiltered];
     if (sort === "az") {
-      out.sort((a, b) =>
-        a.title.localeCompare(b.title, undefined, { sensitivity: "base" })
+      out.sort(
+        (a, b) =>
+          a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) ||
+          a.id - b.id
       );
     } else {
-      out.sort((a, b) => b.effectiveQualityScore - a.effectiveQualityScore);
+      out.sort(
+        (a, b) => b.effectiveQualityScore - a.effectiveQualityScore || a.id - b.id
+      );
     }
     return out;
   }
@@ -61,11 +65,16 @@ function rankAndSortSearchCandidates(
     const tierDiff = Math.round(b.score) - Math.round(a.score);
     if (Math.abs(tierDiff) >= 6) return tierDiff;
     if (sort === "az") {
-      return a.game.title.localeCompare(b.game.title, undefined, {
-        sensitivity: "base",
-      });
+      return (
+        a.game.title.localeCompare(b.game.title, undefined, {
+          sensitivity: "base",
+        }) || a.game.id - b.game.id
+      );
     }
-    return b.game.effectiveQualityScore - a.game.effectiveQualityScore;
+    return (
+      b.game.effectiveQualityScore - a.game.effectiveQualityScore ||
+      a.game.id - b.game.id
+    );
   });
   return scored.map((x) => x.game);
 }
@@ -146,14 +155,22 @@ function sortRankedGames(
       const qb = activeQueryScores.get(b.game.id) ?? 0;
       const tierDiff = Math.round(qb / 5) - Math.round(qa / 5);
       if (tierDiff !== 0) return tierDiff;
-      return b.scores.composite - a.scores.composite;
+      return (
+        b.scores.composite - a.scores.composite ||
+        b.game.effectiveQualityScore - a.game.effectiveQualityScore ||
+        a.game.id - b.game.id
+      );
     });
   } else if (sortBy === "recommended" && mode === "new_releases") {
     ordered.sort((a, b) => {
       const yrA = a.game.switchReleaseYear ?? a.game.firstReleaseYear ?? 0;
       const yrB = b.game.switchReleaseYear ?? b.game.firstReleaseYear ?? 0;
       if (yrB !== yrA) return yrB - yrA;
-      return b.scores.composite - a.scores.composite;
+      return (
+        b.scores.composite - a.scores.composite ||
+        b.game.effectiveQualityScore - a.game.effectiveQualityScore ||
+        a.game.id - b.game.id
+      );
     });
   } else if (sortBy !== "recommended") {
     const getEffPrice = (r: RankedGame) =>
@@ -161,21 +178,40 @@ function sortRankedGames(
     ordered.sort((a, b) => {
       switch (sortBy) {
         case "top_rated":
-          return b.game.effectiveQualityScore - a.game.effectiveQualityScore;
+          return (
+            b.game.effectiveQualityScore - a.game.effectiveQualityScore ||
+            a.game.id - b.game.id
+          );
         case "hidden_gems":
-          return b.game.hiddenGemScore - a.game.hiddenGemScore;
+          return (
+            b.game.hiddenGemScore - a.game.hiddenGemScore ||
+            b.game.effectiveQualityScore - a.game.effectiveQualityScore ||
+            a.game.id - b.game.id
+          );
         case "lowest_price":
-          return getEffPrice(a) - getEffPrice(b);
+          return (
+            getEffPrice(a) - getEffPrice(b) ||
+            b.game.effectiveQualityScore - a.game.effectiveQualityScore ||
+            a.game.id - b.game.id
+          );
         case "biggest_discount":
           return (
-            getEffectiveDiscountPct(b.game) - getEffectiveDiscountPct(a.game)
+            getEffectiveDiscountPct(b.game) - getEffectiveDiscountPct(a.game) ||
+            b.game.effectiveQualityScore - a.game.effectiveQualityScore ||
+            a.game.id - b.game.id
           );
         case "shortest":
-          return (a.game.hltbMainH ?? 999) - (b.game.hltbMainH ?? 999);
+          return (
+            (a.game.hltbMainH ?? 999) - (b.game.hltbMainH ?? 999) ||
+            b.game.effectiveQualityScore - a.game.effectiveQualityScore ||
+            a.game.id - b.game.id
+          );
         case "newest":
           return (
             (b.game.switchReleaseYear ?? b.game.firstReleaseYear ?? 0) -
-            (a.game.switchReleaseYear ?? a.game.firstReleaseYear ?? 0)
+              (a.game.switchReleaseYear ?? a.game.firstReleaseYear ?? 0) ||
+            b.game.effectiveQualityScore - a.game.effectiveQualityScore ||
+            a.game.id - b.game.id
           );
         default:
           return 0;
@@ -249,6 +285,7 @@ export async function retrieveAndRankCandidates(params: {
   topK?: number;
   excludeGameIds?: number[];
   excludeCanonicalIds?: string[];
+  needShelfPool?: boolean;
 }): Promise<{
   ranked: RankedGame[];
   rankedAll: RankedGame[];
@@ -305,6 +342,7 @@ export async function retrieveAndRankCandidates(params: {
       requireTasteMatch: params.overrides?.requireTasteMatch,
       excludeGameIds: params.excludeGameIds,
       excludeCanonicalIds: params.excludeCanonicalIds,
+      needShelfPool: params.needShelfPool,
     });
 
     const combinedMap = new Map<number, GameRecord>();
@@ -335,6 +373,7 @@ export async function retrieveAndRankCandidates(params: {
         requireTasteMatch: false,
         excludeGameIds: params.excludeGameIds,
         excludeCanonicalIds: params.excludeCanonicalIds,
+        needShelfPool: params.needShelfPool,
       });
       combinedMap.clear();
       for (const g of [...cold.candidates, ...cold.libraryGames]) {
@@ -349,7 +388,10 @@ export async function retrieveAndRankCandidates(params: {
       );
     }
 
-    const { ranked: rankedAll, coldStart } = rankCandidatesWithMMR({
+    // Preserve exact global SQL order on direct paginated slices so page N..N+1 never shifts or repeats.
+    const preserveSqlOrder =
+      !directSearchQuery || cold.sqlSliceOffset > 0;
+    const { ranked: orderedBrowse, coldStart } = rankCandidatesWithMMR({
       catalogForIdf: [...combinedPool, ...cold.referenceGames],
       candidates: filteredRes.eligible,
       library: params.library,
@@ -361,15 +403,42 @@ export async function retrieveAndRankCandidates(params: {
       referenceGames: cold.referenceGames,
       queryScores: filteredRes.queryScores,
       topK: params.topK ?? Math.max(48, filteredRes.eligible.length),
+      preserveInputOrder: preserveSqlOrder,
+      skipMmrReorder: true,
     });
 
-    const ordered = sortRankedGames(
-      rankedAll,
-      sortBy,
-      filteredRes.queryScores,
-      effectiveFilters.mode
-    );
-    const totalEligible = Math.max(filteredRes.eligible.length, cold.totalEligibleSql);
+    const ordered = preserveSqlOrder
+      ? orderedBrowse
+      : sortRankedGames(
+          orderedBrowse,
+          sortBy,
+          filteredRes.queryScores,
+          effectiveFilters.mode
+        );
+    const topForAi = params.needShelfPool
+      ? rankCandidatesWithMMR({
+          catalogForIdf: [...combinedPool, ...cold.referenceGames],
+          candidates: filteredRes.eligible,
+          library: params.library,
+          libraryGamesMap: filteredRes.libraryGamesMap,
+          filters: effectiveFilters,
+          desiredTags: params.overrides?.desiredTags,
+          avoidTags: params.overrides?.avoidTags,
+          boostKeywords: params.overrides?.boostKeywords,
+          referenceGames: cold.referenceGames,
+          queryScores: filteredRes.queryScores,
+          topK: 175,
+          preserveInputOrder: false,
+          skipMmrReorder: false,
+        }).ranked
+      : ordered.slice(0, 175);
+
+    const sqlTruncated =
+      cold.sqlSliceOffset > 0 || cold.candidates.length >= cold.sqlCandidateLimit;
+    const totalEligible =
+      directSearchQuery && !sqlTruncated
+        ? filteredRes.eligible.length
+        : Math.max(filteredRes.eligible.length, cold.totalEligibleSql);
     const totalPages = Math.max(1, Math.ceil(totalEligible / pageSize));
     const page = Math.max(1, Math.min(requestedPage, totalPages));
     const localStart = Math.max(0, (page - 1) * pageSize - cold.sqlSliceOffset);
@@ -377,7 +446,7 @@ export async function retrieveAndRankCandidates(params: {
     return {
       ranked: ordered.slice(localStart, localStart + pageSize),
       rankedAll: ordered,
-      topForAi: ordered.slice(0, 175),
+      topForAi,
       totalEligible,
       availableGenres: cold.availableGenres,
       page,
@@ -445,6 +514,7 @@ export async function retrieveAndRankCandidates(params: {
     topK: params.topK ?? Math.max(48, effectiveEligible.length),
     precomputedIdf: idfMap,
     getPrecomputedVector: getVector,
+    skipMmrReorder: true,
   });
 
   const ordered = sortRankedGames(
@@ -453,6 +523,24 @@ export async function retrieveAndRankCandidates(params: {
     activeQueryScores,
     effectiveFilters.mode
   );
+  const topForAi = params.needShelfPool
+    ? rankCandidatesWithMMR({
+        catalogForIdf: catalog,
+        candidates: effectiveEligible,
+        library: params.library,
+        libraryGamesMap: resolvedFilter.libraryGamesMap,
+        filters: effectiveFilters,
+        desiredTags: params.overrides?.desiredTags,
+        avoidTags: params.overrides?.avoidTags,
+        boostKeywords: params.overrides?.boostKeywords,
+        referenceGames: referenceGamesInMemory,
+        queryScores: activeQueryScores,
+        topK: 175,
+        precomputedIdf: idfMap,
+        getPrecomputedVector: getVector,
+        skipMmrReorder: false,
+      }).ranked
+    : ordered.slice(0, 175);
 
   const totalPages = Math.max(1, Math.ceil(ordered.length / pageSize));
   const page = Math.max(1, Math.min(requestedPage, totalPages));
@@ -461,7 +549,7 @@ export async function retrieveAndRankCandidates(params: {
   return {
     ranked: ordered.slice(start, start + pageSize),
     rankedAll: ordered,
-    topForAi: ordered.slice(0, 175),
+    topForAi,
     totalEligible: effectiveEligible.length,
     availableGenres,
     page,

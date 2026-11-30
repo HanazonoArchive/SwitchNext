@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 function buildPageList(
@@ -26,6 +27,7 @@ export function PaginationBar({
   rangeEnd,
   browseTotalCount,
   onGoToPage,
+  buildPageHref,
 }: {
   currentPage: number;
   totalPages: number;
@@ -33,8 +35,44 @@ export function PaginationBar({
   rangeEnd: number;
   browseTotalCount: number;
   onGoToPage: (targetPage: number) => void;
+  buildPageHref?: (targetPage: number) => string;
 }) {
   if (totalPages <= 1) return null;
+
+  const navBtnClass =
+    "inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#252a34] bg-[#15181e] hover:border-[#3c4454] text-[#edeff2] transition-colors";
+
+  const renderPageButton = (entry: number) => {
+    const className = `min-w-8 px-2.5 py-1.5 rounded border font-mono tabular-nums text-center transition-colors ${
+      entry === currentPage
+        ? "bg-[#c94a43] border-[#c94a43] text-white font-medium"
+        : "border-[#252a34] bg-[#15181e] hover:border-[#3c4454] text-[#9ba3b0] hover:text-[#edeff2]"
+    }`;
+
+    if (buildPageHref && entry !== currentPage) {
+      return (
+        <Link
+          key={entry}
+          href={buildPageHref(entry)}
+          onClick={() => onGoToPage(entry)}
+          className={className}
+        >
+          {entry}
+        </Link>
+      );
+    }
+    return (
+      <button
+        key={entry}
+        type="button"
+        onClick={() => onGoToPage(entry)}
+        aria-current={entry === currentPage ? "page" : undefined}
+        className={className}
+      >
+        {entry}
+      </button>
+    );
+  };
 
   return (
     <nav
@@ -47,14 +85,24 @@ export function PaginationBar({
       </span>
 
       <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={() => onGoToPage(currentPage - 1)}
-          disabled={currentPage <= 1}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#252a34] bg-[#15181e] hover:border-[#3c4454] text-[#edeff2] disabled:opacity-40 disabled:pointer-events-none transition-colors"
-        >
-          <ChevronLeft className="w-3.5 h-3.5" /> Prev
-        </button>
+        {buildPageHref && currentPage > 1 ? (
+          <Link
+            href={buildPageHref(currentPage - 1)}
+            onClick={() => onGoToPage(currentPage - 1)}
+            className={navBtnClass}
+          >
+            <ChevronLeft className="w-3.5 h-3.5" /> Prev
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onGoToPage(currentPage - 1)}
+            disabled={currentPage <= 1}
+            className={`${navBtnClass} disabled:opacity-40 disabled:pointer-events-none`}
+          >
+            <ChevronLeft className="w-3.5 h-3.5" /> Prev
+          </button>
+        )}
 
         {buildPageList(currentPage, totalPages).map((entry, idx) =>
           entry === "ellipsis" ? (
@@ -62,29 +110,28 @@ export function PaginationBar({
               …
             </span>
           ) : (
-            <button
-              key={entry}
-              type="button"
-              onClick={() => onGoToPage(entry)}
-              className={`min-w-8 px-2.5 py-1.5 rounded border font-mono tabular-nums transition-colors ${
-                entry === currentPage
-                  ? "bg-[#c94a43] border-[#c94a43] text-white font-medium"
-                  : "border-[#252a34] bg-[#15181e] hover:border-[#3c4454] text-[#9ba3b0] hover:text-[#edeff2]"
-              }`}
-            >
-              {entry}
-            </button>
+            renderPageButton(entry)
           )
         )}
 
-        <button
-          type="button"
-          onClick={() => onGoToPage(currentPage + 1)}
-          disabled={currentPage >= totalPages}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#252a34] bg-[#15181e] hover:border-[#3c4454] text-[#edeff2] disabled:opacity-40 disabled:pointer-events-none transition-colors"
-        >
-          Next <ChevronRight className="w-3.5 h-3.5" />
-        </button>
+        {buildPageHref && currentPage < totalPages ? (
+          <Link
+            href={buildPageHref(currentPage + 1)}
+            onClick={() => onGoToPage(currentPage + 1)}
+            className={navBtnClass}
+          >
+            Next <ChevronRight className="w-3.5 h-3.5" />
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onGoToPage(currentPage + 1)}
+            disabled={currentPage >= totalPages}
+            className={`${navBtnClass} disabled:opacity-40 disabled:pointer-events-none`}
+          >
+            Next <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
     </nav>
   );

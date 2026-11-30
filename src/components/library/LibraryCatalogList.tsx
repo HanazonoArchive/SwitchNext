@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { Check, Heart } from "lucide-react";
+import { buildGameUrl } from "@/lib/navigation/browseParams";
 import type { GameRecord, LibraryStatus } from "@/lib/types";
 import { LibrarySkeletonRows } from "../SkeletonCards";
 
@@ -60,7 +62,12 @@ export function LibraryCatalogList({
                   className="library-row-anim flex items-center justify-between gap-2 px-3 py-2 text-xs"
                 >
                   <div className="min-w-0">
-                    <p className="text-[#edeff2] truncate">{g.title}</p>
+                    <Link
+                      href={buildGameUrl(g.slug)}
+                      className="text-[#edeff2] hover:text-white hover:underline truncate block"
+                    >
+                      {g.title}
+                    </Link>
                     <p className="text-[11px] text-[#68707d] truncate">
                       {g.publisherName || "Unknown"} | {g.firstReleaseYear ?? "—"}
                     </p>

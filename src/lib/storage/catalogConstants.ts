@@ -87,3 +87,42 @@ export const SORT_OPTIONS: Array<{ value: SortOrder; label: string }> = [
   { value: "shortest", label: "Sort: Shortest Story" },
   { value: "newest", label: "Sort: Newest Release" },
 ];
+
+export const VALID_CONSOLES = new Set<string>(["switch1", "switch2"]);
+export const VALID_MODES = new Set<string>(DISCOVERY_MODES.map((m) => m.id));
+export const VALID_ORIGINS = new Set<string>([
+  "modern_and_remasters",
+  "originals_only",
+  "remasters_only",
+  "retro_only",
+  "all",
+]);
+export const VALID_SCALES = new Set<string>([
+  "any",
+  "aaa_only",
+  "aa_only",
+  "aaa_aa",
+  "indie_gems",
+]);
+export const VALID_REGIONS = new Set<string>([
+  "ALL",
+  "US_EU",
+  "US",
+  "EU",
+  "JP",
+  "JP_EXCLUSIVE",
+]);
+export const VALID_FORMATS = new Set<string>([
+  "any",
+  "physical",
+  "physical_only",
+  "digital",
+  "nso",
+  "delisted",
+]);
+export const VALID_SORTS = new Set<string>(SORT_OPTIONS.map((s) => s.value));
+export const VALID_MODEL_TIERS = new Set<string>([
+  "deepseek-flash",
+  "deepseek-v4-pro",
+]);
+export const SAFE_TAG_REGEX = /^[\p{L}\p{N}&+/' .-]+$/u;

@@ -1,4 +1,11 @@
-import type { GameRecord } from "@/lib/types";
+import { formatJpListingCaveat } from "@/lib/jpImport";
+import {
+  getRatingStyle,
+  isUnratedGame,
+  UNRATED_VISUAL_STYLE,
+} from "@/lib/ratingStyle";
+import { sanitizeEnglishTags } from "@/lib/tags";
+import type { GameRecord, ScoreBreakdown } from "@/lib/types";
 
 export const HAS_JAPANESE_REGEX = /[\u3040-\u30ff\u4e00-\u9faf]/;
 
@@ -128,4 +135,67 @@ export function formatConsoleLabel(
     default:
       return "Nintendo Switch";
   }
+}
+
+/**
+ * Computes normalized display fields for a game dossier (tags, verdict, rating badge, caveats).
+ */
+export function buildDossierMetadata(
+  game: GameRecord,
+  scores: ScoreBreakdown | null
+) {
+  const allTags = sanitizeEnglishTags([
+    ...game.genres,
+    ...game.themes,
+    ...game.mechanicsTags,
+    ...game.perspectives,
+    ...game.gameModes,
+    ...game.keywords,
+  ])
+    .map(formatTag)
+    .slice(0, 16);
+
+  const descriptionParagraph = formatSingleParagraph(
+    game.summary || game.oneLineHook
+  );
+  const matchedText = scores?.matchedPulledBy.length
+    ? scores.matchedPulledBy.join(" | ")
+    : scores?.matchedTags.length
+      ? scores.matchedTags.map(formatTag).join(", ")
+      : null;
+
+  const perfText = formatPerfLabel(game.switchPerfTier);
+  const isUnrated = isUnratedGame(game);
+  const numericRating = Math.round(game.effectiveQualityScore);
+  const ratingDisplay = isUnrated ? "—" : String(numericRating);
+  const ratingTooltip = isUnrated
+    ? "Not enough reviews yet"
+    : "Weighted critic and player rating out of 100";
+  const ratingStyle = isUnrated
+    ? UNRATED_VISUAL_STYLE
+    : getRatingStyle(numericRating);
+
+  const rawCaveat = game.postLaunchNote || null;
+  const jpCaveat = formatJpListingCaveat(game);
+  const distinctCaveat =
+    rawCaveat &&
+    rawCaveat.toLowerCase() !== perfText.toLowerCase() &&
+    !rawCaveat.toLowerCase().includes("30fps") &&
+    !rawCaveat.toLowerCase().includes("no switch 2 upgrade") &&
+    !rawCaveat.toLowerCase().includes("minimal caveats")
+      ? rawCaveat
+      : game.isCloudVersion
+        ? "Requires constant high-speed internet"
+        : jpCaveat ?? (game.postLaunchNote || null);
+
+  return {
+    allTags,
+    descriptionParagraph,
+    matchedText,
+    perfText,
+    ratingDisplay,
+    ratingTooltip,
+    ratingStyle,
+    distinctCaveat,
+  };
 }

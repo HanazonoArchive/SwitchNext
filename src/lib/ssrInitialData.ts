@@ -6,6 +6,23 @@ import { getLiveOrCachedFxRates, type FxRatesResponse } from "./fxService";
 import { DEFAULT_FILTERS, PAGE_SIZE } from "./storage/catalogConstants";
 import type { DiscoverResponse } from "./types";
 
+const FALLBACK_FX_RATES: FxRatesResponse = {
+  base: "USD",
+  rates: DEFAULT_USD_FX_RATES,
+  updatedAt: "",
+  cached: false,
+  source: "fallback",
+};
+
+/**
+ * Fetches and caches live FX currency conversion rates on the server.
+ */
+export async function getSsrFxRates(): Promise<FxRatesResponse> {
+  "use cache";
+  cacheLife("minutes");
+  return getLiveOrCachedFxRates().catch(() => FALLBACK_FX_RATES);
+}
+
 /**
  * Computes and caches the cold-start default discovery payload and FX rates on the server
  * using Next.js Cache Components (`'use cache'` + `cacheLife("minutes")`), eliminating
@@ -18,15 +35,6 @@ export async function getSsrInitialDiscovery(): Promise<{
   "use cache";
   cacheLife("minutes");
 
-  const fallbackFx: FxRatesResponse = {
-    base: "USD",
-    rates: DEFAULT_USD_FX_RATES,
-    updatedAt: "",
-    cached: false,
-    source: "fallback",
-  };
-
-  const fxPromise = getLiveOrCachedFxRates().catch(() => fallbackFx);
   const discoverPromise = isDatabaseConfigured()
     ? executeDiscoverRequest({
         filters: DEFAULT_FILTERS,
@@ -34,12 +42,13 @@ export async function getSsrInitialDiscovery(): Promise<{
         sortBy: "recommended",
         page: 1,
         pageSize: PAGE_SIZE,
+        includeShelves: true,
       }).catch(() => null)
     : Promise.resolve(null);
 
   const [initialData, initialFxRates] = await Promise.all([
     discoverPromise,
-    fxPromise,
+    getSsrFxRates(),
   ]);
 
   return { initialData, initialFxRates };

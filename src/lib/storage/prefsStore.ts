@@ -1,53 +1,20 @@
 import { DEFAULT_COUNTRY_CODE, isValidEshopCountryCode } from "../currency";
 import type { DiscoverFilters, SortOrder, ViewMode } from "../types";
-import { DEFAULT_FILTERS } from "./catalogConstants";
+import {
+  DEFAULT_FILTERS,
+  SAFE_TAG_REGEX,
+  VALID_CONSOLES,
+  VALID_FORMATS,
+  VALID_MODEL_TIERS,
+  VALID_MODES,
+  VALID_ORIGINS,
+  VALID_REGIONS,
+  VALID_SCALES,
+  VALID_SORTS,
+} from "./catalogConstants";
 
 const STORAGE_PREFS_KEY = "switchnext_prefs_v1";
 const PREFS_EVENT = "switchnext:prefs-changed";
-
-const VALID_CONSOLES = new Set(["switch1", "switch2"]);
-const VALID_MODES = new Set([
-  "all",
-  "balanced",
-  "top_rated",
-  "new_releases",
-  "hidden_gems",
-  "on_sale",
-  "short_picks",
-  "coop_party",
-  "free_demos",
-  "physical_editions",
-  "switch2_picks",
-  "import_exclusives",
-]);
-const VALID_ORIGINS = new Set([
-  "modern_and_remasters",
-  "originals_only",
-  "remasters_only",
-  "retro_only",
-  "all",
-]);
-const VALID_SCALES = new Set(["any", "aaa_only", "aa_only", "aaa_aa", "indie_gems"]);
-const VALID_REGIONS = new Set(["ALL", "US_EU", "US", "EU", "JP", "JP_EXCLUSIVE"]);
-const VALID_FORMATS = new Set([
-  "any",
-  "physical",
-  "physical_only",
-  "digital",
-  "nso",
-  "delisted",
-]);
-const VALID_SORTS = new Set([
-  "recommended",
-  "top_rated",
-  "hidden_gems",
-  "lowest_price",
-  "biggest_discount",
-  "shortest",
-  "newest",
-]);
-const VALID_MODEL_TIERS = new Set(["deepseek-flash", "deepseek-v4-pro"]);
-const SAFE_TAG_REGEX = /^[\p{L}\p{N}&+/' .-]+$/u;
 
 export interface StoredPrefs {
   filters: DiscoverFilters;

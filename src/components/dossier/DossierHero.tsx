@@ -9,12 +9,14 @@ import { formatOriginLabel, formatTierLabel } from "./dossierFormatters";
 
 export function DossierHero({
   game,
+  libraryStatus,
   onLibraryAction,
   onAfterAction,
 }: {
   game: GameRecord;
+  libraryStatus?: LibraryStatus;
   onLibraryAction: (game: GameRecord, status: LibraryStatus) => void;
-  onAfterAction: () => void;
+  onAfterAction?: () => void;
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const optimized = getOptimizedCoverUrl(game.coverUrl, 640);
@@ -111,9 +113,13 @@ export function DossierHero({
           type="button"
           onClick={() => {
             onLibraryAction(game, "loved");
-            onAfterAction();
+            onAfterAction?.();
           }}
-          className="flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded border border-[#252a34] bg-[#1c2028] hover:border-[#c94a43] text-[#edeff2] transition-colors"
+          className={`flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded border transition-colors ${
+            libraryStatus === "loved"
+              ? "border-[#c94a43] bg-[#c94a43]/20 text-white"
+              : "border-[#252a34] bg-[#1c2028] hover:border-[#c94a43] text-[#edeff2]"
+          }`}
         >
           <Heart className="w-3.5 h-3.5 text-[#c94a43]" /> Loved
         </button>
@@ -121,9 +127,13 @@ export function DossierHero({
           type="button"
           onClick={() => {
             onLibraryAction(game, "owned");
-            onAfterAction();
+            onAfterAction?.();
           }}
-          className="flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded border border-[#252a34] bg-[#1c2028] hover:border-[#3c4454] text-[#edeff2] transition-colors"
+          className={`flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded border transition-colors ${
+            libraryStatus === "owned"
+              ? "border-[#3fb978] bg-[#3fb978]/15 text-[#edeff2]"
+              : "border-[#252a34] bg-[#1c2028] hover:border-[#3c4454] text-[#edeff2]"
+          }`}
         >
           <Check className="w-3.5 h-3.5 text-[#3fb978]" /> Own It
         </button>
@@ -131,9 +141,13 @@ export function DossierHero({
           type="button"
           onClick={() => {
             onLibraryAction(game, "disliked");
-            onAfterAction();
+            onAfterAction?.();
           }}
-          className="flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded border border-[#252a34] bg-[#1c2028] hover:border-[#3c4454] text-[#9ba3b0] transition-colors"
+          className={`flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded border transition-colors ${
+            libraryStatus === "disliked"
+              ? "border-[#d99b38] bg-[#d99b38]/15 text-[#d99b38]"
+              : "border-[#252a34] bg-[#1c2028] hover:border-[#3c4454] text-[#9ba3b0]"
+          }`}
         >
           <X className="w-3.5 h-3.5" /> Skip
         </button>

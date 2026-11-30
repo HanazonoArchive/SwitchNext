@@ -1177,4 +1177,46 @@ describe("API Route Integration Tests", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("paginates POST /api/discover across pages with zero duplicate game IDs", async () => {
+    const fetchBrowsePage = async (page: number, ip: string, includeShelves: boolean) => {
+      const res = await discoverPost(
+        new Request("http://localhost:3000/api/discover", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-forwarded-for": ip },
+          body: JSON.stringify({
+            filters: { consoleTarget: "switch1", mode: "balanced" },
+            library: [],
+            sortBy: "recommended",
+            page,
+            pageSize: 6,
+            includeShelves,
+          }),
+        })
+      );
+      expect(res.status).toBe(200);
+      return (await res.json()) as DiscoverResponse;
+    };
+
+    const [p1, p2, p3] = await Promise.all([
+      fetchBrowsePage(1, "10.0.1.11", false),
+      fetchBrowsePage(2, "10.0.1.12", false),
+      fetchBrowsePage(3, "10.0.1.13", false),
+    ]);
+    expect(p1.shelves).toHaveLength(0);
+    const browseIds = [...p1.browseResults, ...p2.browseResults, ...p3.browseResults].map(
+      (r) => r.game.id
+    );
+    expect(browseIds.length).toBeGreaterThan(12);
+    expect(new Set(browseIds).size).toBe(browseIds.length);
+
+    const homeP1 = await fetchBrowsePage(1, "10.0.1.14", true);
+    const homeP2 = await fetchBrowsePage(2, "10.0.1.15", true);
+    const combinedHomeIds = [
+      ...homeP1.shelves.flatMap((s) => s.picks.map((p) => p.game.id)),
+      ...homeP1.browseResults.map((r) => r.game.id),
+      ...homeP2.browseResults.map((r) => r.game.id),
+    ];
+    expect(new Set(combinedHomeIds).size).toBe(combinedHomeIds.length);
+  });
 });

@@ -31,13 +31,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const { filters, library, sortBy, page, pageSize } = parsed.data;
+  const { filters, library, sortBy, page, pageSize, includeShelves } = parsed.data;
   const cacheKey = computeDiscoverCacheKey(
     filters,
     library,
     sortBy,
     page,
-    pageSize
+    pageSize,
+    includeShelves
   );
   const cached = await getCachedDiscover(cacheKey);
   if (cached) {
@@ -58,7 +59,7 @@ export async function POST(request: Request) {
 
   try {
     const response = await executeDiscoverRequest(
-      { filters, library, sortBy, page, pageSize },
+      { filters, library, sortBy, page, pageSize, includeShelves },
       { skipCacheLookup: true }
     );
     return Response.json(response);

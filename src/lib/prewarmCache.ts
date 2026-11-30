@@ -8,15 +8,17 @@ import type { ConsoleTarget, DiscoveryMode } from "./types";
 const PREWARM_TARGETS: Array<{
   consoleTarget: ConsoleTarget;
   mode: DiscoveryMode;
+  includeShelves: boolean;
 }> = [
-  { consoleTarget: "switch1", mode: "balanced" },
-  { consoleTarget: "switch1", mode: "all" },
-  { consoleTarget: "switch1", mode: "top_rated" },
-  { consoleTarget: "switch1", mode: "hidden_gems" },
-  { consoleTarget: "switch1", mode: "new_releases" },
-  { consoleTarget: "switch1", mode: "on_sale" },
-  { consoleTarget: "switch2", mode: "balanced" },
-  { consoleTarget: "switch2", mode: "switch2_picks" },
+  { consoleTarget: "switch1", mode: "balanced", includeShelves: true },
+  { consoleTarget: "switch1", mode: "balanced", includeShelves: false },
+  { consoleTarget: "switch1", mode: "all", includeShelves: false },
+  { consoleTarget: "switch1", mode: "top_rated", includeShelves: false },
+  { consoleTarget: "switch1", mode: "hidden_gems", includeShelves: false },
+  { consoleTarget: "switch1", mode: "new_releases", includeShelves: false },
+  { consoleTarget: "switch1", mode: "on_sale", includeShelves: false },
+  { consoleTarget: "switch2", mode: "balanced", includeShelves: false },
+  { consoleTarget: "switch2", mode: "switch2_picks", includeShelves: false },
 ];
 
 /**
@@ -47,6 +49,7 @@ export async function prewarmDefaultDiscoverCache(options?: {
         sortBy: "recommended",
         page: 1,
         pageSize: PAGE_SIZE,
+        includeShelves: target.includeShelves,
         skipAiShelves: options?.skipAiShelves ?? false,
       });
       warmed++;

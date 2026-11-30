@@ -462,21 +462,23 @@ export function buildDiscoverSqlOrderBy(
     return [desc(games.effectiveQualityScore), asc(games.id)];
   }
   if (sortBy === "hidden_gems") {
-    return [desc(games.hiddenGemScore), desc(games.effectiveQualityScore)];
+    return [desc(games.hiddenGemScore), desc(games.effectiveQualityScore), asc(games.id)];
   }
   if (sortBy === "lowest_price") {
     return [
       sql`LEAST(COALESCE(${games.lowestSaleUsdEquiv}, 9999), COALESCE(${games.lowestPriceUsdEquiv}, 9999)) ASC`,
       desc(games.effectiveQualityScore),
+      asc(games.id),
     ];
   }
   if (sortBy === "biggest_discount") {
-    return [desc(games.bestDiscountPct), desc(games.effectiveQualityScore)];
+    return [desc(games.bestDiscountPct), desc(games.effectiveQualityScore), asc(games.id)];
   }
   if (sortBy === "shortest") {
     return [
       sql`COALESCE(${games.hltbMainH}, 999) ASC`,
       desc(games.effectiveQualityScore),
+      asc(games.id),
     ];
   }
   if (sortBy === "newest" || filters.mode === "new_releases") {
@@ -485,6 +487,7 @@ export function buildDiscoverSqlOrderBy(
       tasteBoostSql
         ? sql`(${games.effectiveQualityScore} * 0.5 + ${tasteBoostSql}) DESC`
         : desc(games.effectiveQualityScore),
+      asc(games.id),
     ];
   }
   if (filters.mode === "hidden_gems") {
@@ -493,6 +496,7 @@ export function buildDiscoverSqlOrderBy(
       sql`(${games.effectiveQualityScore} * 0.35 + ((${games.hiddenGemScore} + 1.5) / 4.0) * 45.0 + (CASE WHEN ${games.isDiscountSpam} THEN 0 ELSE ${games.bestDiscountPct}::real * 0.05 END) + CASE WHEN ${games.hasDemo} THEN 1.5 ELSE 0 END${tasteTerm}) DESC`,
       desc(games.hiddenGemScore),
       desc(games.effectiveQualityScore),
+      asc(games.id),
     ];
   }
   if (filters.mode === "on_sale") {
@@ -501,6 +505,7 @@ export function buildDiscoverSqlOrderBy(
       sql`(${games.effectiveQualityScore} * 0.35 + ((${games.hiddenGemScore} + 1.5) / 4.0) * 15.0 + (CASE WHEN ${games.isDiscountSpam} THEN 0 ELSE ${games.bestDiscountPct}::real * 0.20 END) + CASE WHEN ${games.hasDemo} THEN 6.0 ELSE 0 END${tasteTerm}) DESC`,
       desc(games.bestDiscountPct),
       desc(games.effectiveQualityScore),
+      asc(games.id),
     ];
   }
   if (filters.mode === "top_rated") {
@@ -508,11 +513,16 @@ export function buildDiscoverSqlOrderBy(
     return [
       sql`(${games.effectiveQualityScore} * 0.72 + ((${games.hiddenGemScore} + 1.5) / 4.0) * 12.0 + (CASE WHEN ${games.isDiscountSpam} THEN 0 ELSE ${games.bestDiscountPct}::real * 0.04 END) + CASE WHEN ${games.hasDemo} THEN 1.2 ELSE 0 END - CASE WHEN ${games.isCloudVersion} THEN 20 ELSE 0 END${tasteTerm}) DESC`,
       desc(games.effectiveQualityScore),
+      asc(games.id),
     ];
   }
   const tasteTerm = tasteBoostSql ? sql` + ${tasteBoostSql}` : sql``;
+  const perfPenaltySql =
+    filters.consoleTarget === "switch2"
+      ? sql`CASE WHEN ${games.switchPerfTier} = 'compromised' AND ${games.hasSwitch2Upgrade} = false THEN 4.05 ELSE 0 END`
+      : sql`CASE WHEN ${games.switchPerfTier} = 'compromised' THEN 4.05 ELSE 0 END`;
   return [
-    sql`(${games.effectiveQualityScore} * 0.52 + ((${games.hiddenGemScore} + 1.5) / 4.0) * 23.0 + (CASE WHEN ${games.isDiscountSpam} THEN 0 ELSE ${games.bestDiscountPct}::real * 0.075 END) + (CASE WHEN ${games.hltbMainH} IS NOT NULL AND COALESCE(CASE WHEN ${games.lowestSaleUsdEquiv} IS NOT NULL AND ${games.lowestPriceUsdEquiv} IS NOT NULL THEN LEAST(${games.lowestSaleUsdEquiv}, ${games.lowestPriceUsdEquiv}) ELSE COALESCE(${games.lowestSaleUsdEquiv}, ${games.lowestPriceUsdEquiv}) END, 40) > 0 THEN LEAST(1.0, LEAST(${games.hltbMainH}, 50.0) / GREATEST(COALESCE(CASE WHEN ${games.lowestSaleUsdEquiv} IS NOT NULL AND ${games.lowestPriceUsdEquiv} IS NOT NULL THEN LEAST(${games.lowestSaleUsdEquiv}, ${games.lowestPriceUsdEquiv}) ELSE COALESCE(${games.lowestSaleUsdEquiv}, ${games.lowestPriceUsdEquiv}) END, 40.0), 5.0) / 2.5) * 5.25 ELSE 1.575 END) + CASE WHEN ${games.hasDemo} THEN 2.25 ELSE 0 END - CASE WHEN ${games.isCloudVersion} THEN 22.75 ELSE 0 END${tasteTerm}) DESC`,
+    sql`(${games.effectiveQualityScore} * 0.52 + ((${games.hiddenGemScore} + 1.5) / 4.0) * 23.0 + (CASE WHEN ${games.isDiscountSpam} THEN 0 ELSE ${games.bestDiscountPct}::real * 0.075 END) + (CASE WHEN ${games.hltbMainH} IS NOT NULL AND COALESCE(CASE WHEN ${games.lowestSaleUsdEquiv} IS NOT NULL AND ${games.lowestPriceUsdEquiv} IS NOT NULL THEN LEAST(${games.lowestSaleUsdEquiv}, ${games.lowestPriceUsdEquiv}) ELSE COALESCE(${games.lowestSaleUsdEquiv}, ${games.lowestPriceUsdEquiv}) END, 40) > 0 THEN LEAST(1.0, LEAST(${games.hltbMainH}, 50.0) / GREATEST(COALESCE(CASE WHEN ${games.lowestSaleUsdEquiv} IS NOT NULL AND ${games.lowestPriceUsdEquiv} IS NOT NULL THEN LEAST(${games.lowestSaleUsdEquiv}, ${games.lowestPriceUsdEquiv}) ELSE COALESCE(${games.lowestSaleUsdEquiv}, ${games.lowestPriceUsdEquiv}) END, 40.0), 5.0) / 2.5) * 5.25 ELSE 1.575 END) + CASE WHEN ${games.hasDemo} THEN 2.25 ELSE 0 END - CASE WHEN ${games.isCloudVersion} THEN 22.75 ELSE 0 END - (${perfPenaltySql})${tasteTerm}) DESC`,
     asc(games.id),
   ];
 }

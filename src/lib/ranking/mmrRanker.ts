@@ -81,6 +81,16 @@ export interface RankOptions {
   topK?: number;
   precomputedIdf?: Map<string, number>;
   getPrecomputedVector?: (g: GameRecord) => Map<string, number>;
+  /**
+   * When true, computes full ScoreBreakdown telemetry without re-sorting or applying
+   * greedy MMR re-ordering — preserving the caller's deterministic SQL/page order.
+   */
+  preserveInputOrder?: boolean;
+  /**
+   * When true, skips greedy MMR re-ordering while still sorting deterministically
+   * by composite score + id tie-breaker.
+   */
+  skipMmrReorder?: boolean;
 }
 
 /**
@@ -104,6 +114,8 @@ export function rankCandidatesWithMMR(options: RankOptions): {
     topK = 35,
     precomputedIdf,
     getPrecomputedVector,
+    preserveInputOrder = false,
+    skipMmrReorder = false,
   } = options;
 
   const idf =
@@ -446,7 +458,20 @@ export function rankCandidatesWithMMR(options: RankOptions): {
     scored.push({ game: g, scores });
   }
 
-  scored.sort((a, b) => b.scores.composite - a.scores.composite);
+  if (preserveInputOrder) {
+    return { ranked: scored, coldStart };
+  }
+
+  scored.sort(
+    (a, b) =>
+      b.scores.composite - a.scores.composite ||
+      b.game.effectiveQualityScore - a.game.effectiveQualityScore ||
+      a.game.id - b.game.id
+  );
+
+  if (skipMmrReorder) {
+    return { ranked: scored.slice(0, topK), coldStart };
+  }
 
   // Incremental O(K * poolLimit) MMR Diversity Reranking: tracks max similarity to
   // all previously selected items without rescanning already chosen games each step.

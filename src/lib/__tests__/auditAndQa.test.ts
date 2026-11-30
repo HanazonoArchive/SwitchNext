@@ -9,6 +9,7 @@ import { buildCardViewModel, formatPriceBadge } from "@/components/cards/gameCar
 import { applyDeterministicFilters } from "@/lib/catalog/filters";
 import { DEFAULT_USD_FX_RATES } from "@/lib/currency";
 import { getDossierDisplayOffers, resolveGamePricing } from "@/lib/pricing";
+import { buildBrowseUrl, parseBrowseSearchParams } from "@/lib/navigation/browseParams";
 import {
   buildFallbackShelves,
   buildShelfHeadings,
@@ -874,6 +875,48 @@ describe("White-Box, Black-Box & Non-Functional QA Suite", () => {
         label: "Cartridge Only",
         isSale: false,
       });
+    });
+
+    it("serializes and parses browse URL search parameters deterministically while sanitizing bad values", () => {
+      expect(buildBrowseUrl({})).toBe("/browse");
+
+      const customUrl = buildBrowseUrl({
+        filters: {
+          ...DEFAULT_FILTERS,
+          consoleTarget: "switch2",
+          mode: "on_sale",
+          prompt: "tactics rpg",
+          genres: ["RPG", "Strategy"],
+          onSaleOnly: true,
+          maxPriceUsd: 25,
+          hideSlop: false,
+          starterVibes: ["tactics", "turn-based"],
+        },
+        sortBy: "lowest_price",
+        page: 3,
+      });
+
+      const queryPart = customUrl.split("?")[1] ?? "";
+      const reparsed = parseBrowseSearchParams(queryPart);
+      expect(reparsed.filters.consoleTarget).toBe("switch2");
+      expect(reparsed.filters.mode).toBe("on_sale");
+      expect(reparsed.filters.prompt).toBe("tactics rpg");
+      expect(reparsed.filters.genres).toEqual(["RPG", "Strategy"]);
+      expect(reparsed.filters.onSaleOnly).toBe(true);
+      expect(reparsed.filters.maxPriceUsd).toBe(25);
+      expect(reparsed.filters.hideSlop).toBe(false);
+      expect(reparsed.filters.starterVibes).toEqual(["tactics", "turn-based"]);
+      expect(reparsed.sortBy).toBe("lowest_price");
+      expect(reparsed.page).toBe(3);
+
+      const badParsed = parseBrowseSearchParams(
+        "mode=evil_mode&sort=highest_match&page=-5&genres=<script>,RPG&maxPrice=-10"
+      );
+      expect(badParsed.filters.mode).toBe("balanced");
+      expect(badParsed.sortBy).toBe("recommended");
+      expect(badParsed.page).toBe(1);
+      expect(badParsed.filters.genres).toEqual(["RPG"]);
+      expect(badParsed.filters.maxPriceUsd).toBeNull();
     });
   });
 });

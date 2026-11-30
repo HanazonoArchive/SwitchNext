@@ -30,6 +30,7 @@ export interface DiscoverExecutionParams {
   sortBy: SortOrder;
   page: number;
   pageSize: number;
+  includeShelves?: boolean;
   skipAiShelves?: boolean;
 }
 
@@ -48,14 +49,22 @@ export async function executeDiscoverRequest(
     sortBy: rawParams.sortBy,
     page: rawParams.page,
     pageSize: rawParams.pageSize,
+    includeShelves: rawParams.includeShelves,
   });
 
   const filters: DiscoverFilters = normalized.filters;
   const library: LibraryEntry[] = normalized.library;
   const sortBy: SortOrder = normalized.sortBy;
-  const { page, pageSize } = normalized;
+  const { page, pageSize, includeShelves } = normalized;
 
-  const cacheKey = computeDiscoverCacheKey(filters, library, sortBy, page, pageSize);
+  const cacheKey = computeDiscoverCacheKey(
+    filters,
+    library,
+    sortBy,
+    page,
+    pageSize,
+    includeShelves
+  );
 
   if (!options?.skipCacheLookup) {
     const cached = await getCachedDiscover(cacheKey);
@@ -86,7 +95,10 @@ export async function executeDiscoverRequest(
         : { overrides: {}, usedAi: false };
 
     const isRecommendedShelfMode =
-      !isDirectSearch && filters.mode !== "all" && sortBy === "recommended";
+      includeShelves &&
+      !isDirectSearch &&
+      filters.mode !== "all" &&
+      sortBy === "recommended";
     const shouldCurateShelves = isRecommendedShelfMode && page === 1;
     const shelfCacheKey = isRecommendedShelfMode
       ? computeShelfCacheKey(filters, library)
@@ -107,6 +119,7 @@ export async function executeDiscoverRequest(
       pageSize,
       excludeGameIds: preloadedShelfIds?.shelfIds,
       excludeCanonicalIds: preloadedShelfIds?.shelfCanonicals,
+      needShelfPool: shouldCurateShelves,
     });
 
     const curated = shouldCurateShelves

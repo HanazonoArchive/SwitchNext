@@ -84,7 +84,7 @@ async function loadAvailableGenresFromSql(): Promise<string[]> {
   return values;
 }
 
-async function hydratePublishersAndOffers(
+export async function hydratePublishersAndOffers(
   rows: CatalogGameRow[]
 ): Promise<{ pubRows: CatalogPublisherRow[]; offerRows: CatalogOfferRow[] }> {
   if (rows.length === 0) return { pubRows: [], offerRows: [] };
@@ -367,6 +367,7 @@ export async function retrieveColdCandidatesFromSql(params: {
   requireTasteMatch?: boolean;
   excludeGameIds?: number[];
   excludeCanonicalIds?: string[];
+  needShelfPool?: boolean;
 }): Promise<{
   candidates: GameRecord[];
   libraryGames: GameRecord[];
@@ -374,6 +375,7 @@ export async function retrieveColdCandidatesFromSql(params: {
   availableGenres: string[];
   totalEligibleSql: number;
   sqlSliceOffset: number;
+  sqlCandidateLimit: number;
   excludedShelvesInSql: boolean;
 }> {
   const db = getDb();
@@ -477,12 +479,16 @@ export async function retrieveColdCandidatesFromSql(params: {
       : [];
 
   const startIndex = Math.max(0, (params.page - 1) * params.pageSize);
-  const useDeepOffset =
-    params.page >= 5 && (!params.directSearchQuery || params.page >= 8);
-  let effectiveSliceOffset = useDeepOffset ? startIndex : 0;
-  const candidateLimit = useDeepOffset
-    ? params.pageSize
-    : Math.min(400, Math.max(240, params.page * params.pageSize + 140));
+  const directQueryNeedsRankPool =
+    Boolean(params.directSearchQuery) && startIndex + params.pageSize <= 400;
+  const needWidePoolForShelves = Boolean(params.needShelfPool) && params.page === 1;
+  let effectiveSliceOffset =
+    directQueryNeedsRankPool || needWidePoolForShelves ? 0 : startIndex;
+  const candidateLimit = directQueryNeedsRankPool
+    ? 400
+    : needWidePoolForShelves
+      ? Math.max(180, params.pageSize + 96)
+      : params.pageSize;
 
   const [availableGenres, initialPage] = await Promise.all([
     loadAvailableGenresFromSql(),
@@ -498,7 +504,11 @@ export async function retrieveColdCandidatesFromSql(params: {
   let candidateRows = initialPage.rows;
   const totalEligibleSql = initialPage.exactTotal;
 
-  if (useDeepOffset && totalEligibleSql > 0 && candidateRows.length === 0) {
+  if (
+    effectiveSliceOffset > 0 &&
+    totalEligibleSql > 0 &&
+    candidateRows.length === 0
+  ) {
     const lastValidPage = Math.max(1, Math.ceil(totalEligibleSql / params.pageSize));
     effectiveSliceOffset = Math.max(0, (lastValidPage - 1) * params.pageSize);
     const snapped = await queryDeduplicatedPage(
@@ -538,6 +548,7 @@ export async function retrieveColdCandidatesFromSql(params: {
     availableGenres,
     totalEligibleSql,
     sqlSliceOffset: effectiveSliceOffset,
+    sqlCandidateLimit: candidateLimit,
     excludedShelvesInSql: Boolean(
       (params.excludeGameIds && params.excludeGameIds.length > 0) ||
         (params.excludeCanonicalIds && params.excludeCanonicalIds.length > 0)

@@ -126,5 +126,6 @@ export const DiscoverRequestSchema = z
       .default("recommended"),
     page: z.number().int().min(1).max(1000).optional().default(1),
     pageSize: z.number().int().min(1).max(100).optional().default(48),
+    includeShelves: z.boolean().optional().default(true),
   })
   .strict();

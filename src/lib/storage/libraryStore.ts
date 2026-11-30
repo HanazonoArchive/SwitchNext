@@ -1,3 +1,4 @@
+import { sanitizeTextInput } from "../security/inputSanitizer";
 import type { LibraryEntry } from "../types";
 
 const STORAGE_LIBRARY_KEY = "switchnext_library_v1";
@@ -46,5 +47,45 @@ export function writeLibrary(next: LibraryEntry[]) {
     window.dispatchEvent(new Event(LIBRARY_EVENT));
   } catch {
     // ignore storage errors
+  }
+}
+
+/**
+ * Validates and sanitizes an imported JSON library backup file (capped at 300 entries).
+ */
+export function sanitizeImportedLibraryJson(rawText: string): LibraryEntry[] | null {
+  try {
+    const parsed = JSON.parse(rawText);
+    if (!Array.isArray(parsed)) return null;
+    const sanitized: LibraryEntry[] = [];
+    for (const item of parsed) {
+      if (sanitized.length >= 300) break;
+      if (
+        !item ||
+        typeof item !== "object" ||
+        !Number.isSafeInteger(item.gameId) ||
+        item.gameId <= 0 ||
+        item.gameId > 10_000_000 ||
+        typeof item.canonicalGameId !== "string" ||
+        typeof item.title !== "string" ||
+        (item.status !== "loved" &&
+          item.status !== "owned" &&
+          item.status !== "disliked")
+      ) {
+        continue;
+      }
+      const canonicalGameId = sanitizeTextInput(item.canonicalGameId, 120);
+      const title = sanitizeTextInput(item.title, 200);
+      if (!canonicalGameId || !title) continue;
+      sanitized.push({
+        gameId: item.gameId,
+        canonicalGameId,
+        title,
+        status: item.status,
+      });
+    }
+    return sanitized;
+  } catch {
+    return null;
   }
 }

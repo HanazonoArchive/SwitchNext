@@ -21,6 +21,7 @@ const INITIAL_DEFAULT_REQUEST_KEY = JSON.stringify({
   sortBy: "recommended",
   page: 1,
   pageSize: PAGE_SIZE,
+  includeShelves: true,
 });
 
 interface UseDiscoverCatalogParams {
@@ -29,6 +30,7 @@ interface UseDiscoverCatalogParams {
   sortBy: SortOrder;
   page: number;
   refreshNonce: number;
+  includeShelves?: boolean;
   initialData?: DiscoverResponse | null;
 }
 
@@ -41,6 +43,7 @@ export function useDiscoverCatalog({
   sortBy,
   page,
   refreshNonce,
+  includeShelves = true,
   initialData = null,
 }: UseDiscoverCatalogParams) {
   const requestKey = useMemo(
@@ -51,9 +54,23 @@ export function useDiscoverCatalog({
         sortBy,
         page,
         pageSize: PAGE_SIZE,
+        includeShelves,
       }),
-    [filters, library, sortBy, page]
+    [filters, library, sortBy, page, includeShelves]
   );
+
+  const initialMatchKey = useMemo(() => {
+    if (!initialData) return null;
+    if (
+      page === (initialData.meta.page ?? 1) &&
+      includeShelves === (initialData.shelves.length > 0 || filters.mode === "all") &&
+      library.length === 0 &&
+      !(filters.prompt ?? "").trim()
+    ) {
+      return requestKey;
+    }
+    return null;
+  }, [initialData, page, includeShelves, library.length, filters.prompt, filters.mode, requestKey]);
 
   const [resultState, setResultState] = useState<{
     key: string;
@@ -62,9 +79,9 @@ export function useDiscoverCatalog({
     error: string | null;
     fromBrowserCache: boolean;
   }>(() =>
-    initialData
+    initialData && initialMatchKey
       ? {
-          key: INITIAL_DEFAULT_REQUEST_KEY,
+          key: initialMatchKey,
           nonce: 0,
           data: initialData,
           error: null,
@@ -85,7 +102,7 @@ export function useDiscoverCatalog({
       if (
         !isForced &&
         initialData &&
-        requestKey === INITIAL_DEFAULT_REQUEST_KEY
+        (requestKey === INITIAL_DEFAULT_REQUEST_KEY || requestKey === initialMatchKey)
       ) {
         writeBrowserDiscoverCache(requestKey, initialData);
         if (active) {
@@ -132,6 +149,7 @@ export function useDiscoverCatalog({
             sortBy,
             page,
             pageSize: PAGE_SIZE,
+            includeShelves,
           }),
           signal: controller.signal,
         });
@@ -170,7 +188,17 @@ export function useDiscoverCatalog({
       active = false;
       controller.abort();
     };
-  }, [filters, library, sortBy, page, requestKey, refreshNonce, initialData]);
+  }, [
+    filters,
+    library,
+    sortBy,
+    page,
+    includeShelves,
+    requestKey,
+    initialMatchKey,
+    refreshNonce,
+    initialData,
+  ]);
 
   const isUpToDate =
     resultState.key === requestKey && resultState.nonce === refreshNonce;

@@ -5,7 +5,7 @@ import { discoverCache } from "@/db/schema";
 import type { DiscoverFilters, DiscoverResponse, LibraryEntry } from "./types";
 
 const MAX_MEMORY_CACHE_ENTRIES = 500;
-export const DISCOVER_CACHE_VERSION = "v21";
+export const DISCOVER_CACHE_VERSION = "v22";
 
 export interface MemoryLruCache {
   get: <T>(key: string, now?: number) => T | null;
@@ -166,7 +166,8 @@ export function computeDiscoverCacheKey(
   library: LibraryEntry[],
   sortBy = "recommended",
   page = 1,
-  pageSize = 48
+  pageSize = 48,
+  includeShelves = true
 ): string {
   const raw = JSON.stringify({
     v: DISCOVER_CACHE_VERSION,
@@ -175,6 +176,7 @@ export function computeDiscoverCacheKey(
     sortBy,
     page,
     pageSize,
+    includeShelves,
   });
   return createHash("sha256").update(raw).digest("hex");
 }
