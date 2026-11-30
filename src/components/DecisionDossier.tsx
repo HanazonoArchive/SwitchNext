@@ -269,12 +269,14 @@ export function DecisionDossier({
     .slice(0, 16);
 
   const verdictText = rawVerdictSource;
+  const isEditorialVerdict = Boolean(curatedNote?.fitSummary?.trim());
   const hasJapaneseVerdict = Boolean(
     verdictText && HAS_JAPANESE_REGEX.test(verdictText)
   );
   const translatedVerdict = translatedVerdictMap[game.id] ?? null;
   const isTranslatingVerdict =
     hasJapaneseVerdict && !translatedVerdict && !verdictFailedMap[game.id];
+  const isVerdictTranslated = Boolean(translatedVerdict);
   const displayedVerdict = translatedVerdict ?? verdictText;
 
   const descriptionParagraph = formatSingleParagraph(
@@ -384,6 +386,8 @@ export function DecisionDossier({
             }
             allTags={allTags}
             verdictText={verdictText}
+            isEditorialVerdict={isEditorialVerdict}
+            isVerdictTranslated={isVerdictTranslated}
             isTranslatingVerdict={isTranslatingVerdict}
             displayedVerdict={displayedVerdict}
             matchedText={matchedText}

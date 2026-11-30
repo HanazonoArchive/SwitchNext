@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatHiddenGemHint,
   formatTrackRecordHint,
+  getVerdictRowLabel,
 } from "@/components/dossier/dossierFormatters";
 import { DiscoverRequestSchema } from "@/app/api/discover/schema";
 import { buildCardViewModel } from "@/components/cards/gameCardUtils";
@@ -614,6 +615,18 @@ describe("White-Box, Black-Box & Non-Functional QA Suite", () => {
       );
       expect(fallbackNonPersonalized[0]?.name).toBe("Top Picks Across Switch");
       expect(fallbackNonPersonalized[0]?.name).not.toContain("Because You Loved");
+    });
+
+    it("labels summary row Verdict only for editorial notes and Store description otherwise", () => {
+      expect(
+        getVerdictRowLabel({ isEditorialVerdict: true, isTranslated: false })
+      ).toBe("Verdict");
+      expect(
+        getVerdictRowLabel({ isEditorialVerdict: false, isTranslated: true })
+      ).toBe("Store description (translated)");
+      expect(
+        getVerdictRowLabel({ isEditorialVerdict: false, isTranslated: false })
+      ).toBe("Store description");
     });
   });
 });

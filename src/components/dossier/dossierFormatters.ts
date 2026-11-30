@@ -90,6 +90,16 @@ export function formatTrackRecordHint(
   return `Publisher reputation and sustained interest (${game.wikiPageviews30d.toLocaleString()} monthly Wikipedia readers)`;
 }
 
+export function getVerdictRowLabel(params: {
+  isEditorialVerdict: boolean;
+  isTranslated: boolean;
+}): "Verdict" | "Store description (translated)" | "Store description" {
+  if (params.isEditorialVerdict) return "Verdict";
+  return params.isTranslated
+    ? "Store description (translated)"
+    : "Store description";
+}
+
 export function formatSingleParagraph(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const cleaned = raw.replace(/\s+/g, " ").trim();

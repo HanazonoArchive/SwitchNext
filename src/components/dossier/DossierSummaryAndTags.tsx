@@ -2,6 +2,7 @@
 
 import { Languages, ShieldAlert } from "lucide-react";
 import type { GameRecord } from "@/lib/types";
+import { getVerdictRowLabel } from "./dossierFormatters";
 
 export function DossierSummaryAndTags({
   game,
@@ -14,6 +15,8 @@ export function DossierSummaryAndTags({
   onToggleTranslate,
   allTags,
   verdictText,
+  isEditorialVerdict = false,
+  isVerdictTranslated = false,
   isTranslatingVerdict,
   displayedVerdict,
   matchedText,
@@ -30,12 +33,18 @@ export function DossierSummaryAndTags({
   onToggleTranslate: () => void;
   allTags: string[];
   verdictText: string | null | undefined;
+  isEditorialVerdict?: boolean;
+  isVerdictTranslated?: boolean;
   isTranslatingVerdict: boolean;
   displayedVerdict: string | null | undefined;
   matchedText: string | null;
   perfText: string;
   distinctCaveat: string | null;
 }) {
+  const verdictRowLabel = getVerdictRowLabel({
+    isEditorialVerdict,
+    isTranslated: isVerdictTranslated,
+  });
   return (
     <>
       {descriptionParagraph && (
@@ -95,12 +104,16 @@ export function DossierSummaryAndTags({
         </div>
         <dl className="divide-y divide-[#252a34]">
           {verdictText && (
-            <div className="px-3.5 py-2.5 grid grid-cols-[92px_1fr] gap-3 items-baseline">
-              <dt className="text-[11px] font-mono text-[#68707d]">Verdict</dt>
+            <div className="px-3.5 py-2.5 grid grid-cols-[112px_1fr] gap-3 items-baseline">
+              <dt className="text-[11px] font-mono text-[#68707d]">
+                {verdictRowLabel}
+              </dt>
               <dd className="text-[#edeff2] leading-relaxed">
                 {isTranslatingVerdict ? (
                   <span className="text-[#9ba3b0] italic">
-                    Translating verdict to English...
+                    {isEditorialVerdict
+                      ? "Translating verdict to English..."
+                      : "Translating store description to English..."}
                   </span>
                 ) : (
                   displayedVerdict
@@ -109,25 +122,25 @@ export function DossierSummaryAndTags({
             </div>
           )}
           {matchedText && (
-            <div className="px-3.5 py-2.5 grid grid-cols-[92px_1fr] gap-3 items-baseline">
+            <div className="px-3.5 py-2.5 grid grid-cols-[112px_1fr] gap-3 items-baseline">
               <dt className="text-[11px] font-mono text-[#68707d]">
                 Matched On
               </dt>
               <dd className="text-[#9ba3b0]">{matchedText}</dd>
             </div>
           )}
-          <div className="px-3.5 py-2.5 grid grid-cols-[92px_1fr] gap-3 items-baseline">
+          <div className="px-3.5 py-2.5 grid grid-cols-[112px_1fr] gap-3 items-baseline">
             <dt className="text-[11px] font-mono text-[#68707d]">Performance</dt>
             <dd className="text-[#9ba3b0]">{perfText}</dd>
           </div>
           {distinctCaveat && (
-            <div className="px-3.5 py-2.5 grid grid-cols-[92px_1fr] gap-3 items-baseline">
+            <div className="px-3.5 py-2.5 grid grid-cols-[112px_1fr] gap-3 items-baseline">
               <dt className="text-[11px] font-mono text-[#68707d]">Notes</dt>
               <dd className="text-[#d99b38]">{distinctCaveat}</dd>
             </div>
           )}
           {game.isDiscountSpam && (
-            <div className="px-3.5 py-2.5 grid grid-cols-[92px_1fr] gap-3 items-baseline">
+            <div className="px-3.5 py-2.5 grid grid-cols-[112px_1fr] gap-3 items-baseline">
               <dt className="text-[11px] font-mono text-[#c94a43]">Warning</dt>
               <dd className="flex items-center gap-1.5 text-[#c94a43]">
                 <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
