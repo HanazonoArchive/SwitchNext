@@ -26,7 +26,7 @@ Browsing thousands of eShop releases makes it hard to tell well-received games a
 
 ### Core Capabilities
 
-- **Quality & Legitimacy Filtering** — Filters out discount-spam releases, clone titles, and low-craft shovelware while surfacing lesser-known titles via empirical-Bayes scoring and MMR diversity re-ranking.
+- **Quality & Legitimacy Filtering** — Filters out discount-spam releases, clone titles, and low-quality storefront entries while surfacing lesser-known titles via empirical-Bayes scoring and MMR diversity re-ranking.
 - **Multi-Mode Discovery** — Browse across **12 discovery modes** (`All`, `Balanced`, `Top Rated`, `New Releases`, `Hidden Gems`, `Best Value & Sales`, `Under 20h`, `Co-op & Party`, `Free Demos`, `Physical`, `Switch 2`, and `Imports & Niche`), **9 sort orders**, and **3 layouts** (`Tile`, `List`, `Detailed`).
 - **49 Dedicated-eShop Currencies with Live FX** — View prices in USD (`$`) by default or switch instantaneously across **49 official regional eShop countries** backed by live exchange rates (`/api/fx`) with 6-hour caching and bundled fallbacks.
 - **Inline Searchable Multi-Genre & Hardware Filters** — Filter across Switch 1 / Switch 2 compatibility, multi-select genres with inline search, release origin (modern originals, remasters, retro), production scale, English language support, physical/digital format, budget cap, max completion time, and minimum score.
@@ -158,7 +158,10 @@ Configure `.env` with your credentials:
 # Push Drizzle schema to Neon Postgres
 npm run db:push
 
-# Sync storefront catalogs (US, EU, JP), metadata, scores & offers
+# Quick starter sync (US, EU, JP) without LLM enrichment
+npm run sync -- --limit=300 --skip-deepseek
+
+# Full storefront sync (US, EU, JP), metadata, scores & offers
 npm run sync
 ```
 
@@ -170,13 +173,22 @@ npm run sync
 # Start development server at http://localhost:3000
 npm run dev
 
-# Run ESLint
+# Run ESLint, TypeScript check, and Vitest suite
 npm run lint
-
-# Run Vitest unit & route test suite
+npm run typecheck
 npm test
 
 # Build & serve production bundle
 npm run build
 npm run start
 ```
+
+---
+
+## How Scores Work
+
+- **Overall Quality (`0–100`)**: Combines critic reviews (`criticCount`, weighted 2x) and player reviews (`userCount`) using Bayesian shrinkage toward a mean prior (`M=25`, `C=73`), with bounded uplift for titles improved by post-launch patches.
+- **Unrated (`—`)**: When a game has `0` critic reviews and `0` player reviews, ranking math uses an internal prior (`45`) purely for tie-breaking, while cards and the Dossier badge render a neutral `—` ("Not enough reviews yet") and replace the rating bar with plain text. Setting **Min Quality Score** hides unrated titles.
+- **Track Record & Hidden Gem (`0–100`)**: Track Record reflects Empirical-Bayes publisher legitimacy, review footprint, and Wikipedia readership (or displays `"Limited data: score is mostly neutral by default"` when those signals are absent). Hidden Gem compares Bayesian review quality against mainstream buzz (`wikiPageviews30d` + review counts), and shows `"Not enough review data to judge"` for unrated games.
+- **Taste Match & Personalized Shelves**: Computes TF-IDF cosine similarity and IGDB similarity links from your **Loved**/**Owned**/**Skipped** library and active mood filters. Personalized shelves only include titles meeting the `tasteMatch >= 15` threshold and fall back to non-personalized titles when too few matches exist.
+- **Cross-Region Matching (US, EU, JP)**: Sync links regional listings in priority order by Switch `applicationId` prefix, 4-character core product code (`HAC`/`BEE`/JP `icode`), normalized title and `alternativeNames`, Wikidata EN/JA title mapping, bilingual Latin prefixes, and conservative publisher + release-year matching with title/cover corroboration. JP listings whose descriptions state Japanese is unsupported (`本作は日本語に対応しておりません`) are labeled `"JP eShop listing"` rather than `"JP eShop exclusive"` and excluded from **Imports & Niche**.
