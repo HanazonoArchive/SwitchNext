@@ -1,3 +1,4 @@
+import { getReleaseYearCeiling } from "../dateBounds";
 import {
   convertToUsd,
   extractProductCodeCore,
@@ -110,8 +111,11 @@ function convertJpRow(r: JpSearchItem, fx: FxRates): NormalizedEshopItem {
   const langs = langsRaw.map((l) => l.trim().toLowerCase()).filter(Boolean);
   const yearMatch = r.sdate?.match(/^(\d{4})/);
   const parsedYear = yearMatch ? Number(yearMatch[1]) : null;
+  const releaseYearCeiling = getReleaseYearCeiling();
   const releaseYear =
-    parsedYear && parsedYear >= 1980 && parsedYear <= 2027 ? parsedYear : null;
+    parsedYear && parsedYear >= 1980 && parsedYear <= releaseYearCeiling
+      ? parsedYear
+      : null;
 
   return {
     region: "JP",

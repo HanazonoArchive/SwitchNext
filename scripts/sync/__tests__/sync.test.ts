@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { classifyEditionType, deriveCanonicalGameId } from "../antiSlop";
+import { getEuRecentDateWindow, getReleaseYearCeiling } from "../dateBounds";
 import { mergeRawSources, scoreMergedCandidates } from "../enrichAndScore";
 import { convertToUsd, extractProductCodeCore } from "../sources/eshop";
+import { buildEuRecentSolrFq } from "../sources/eshopEu";
 import { parseWikipediaTemplates } from "../sources/wiki";
 
 describe("Ingestion, Deduplication & Anti-Slop Sync Tests", () => {
@@ -368,5 +370,22 @@ describe("Ingestion, Deduplication & Anti-Slop Sync Tests", () => {
     });
     expect(merged).toHaveLength(2);
     expect(merged.map((m) => m.regionsAvailable)).toEqual([["US"], ["JP"]]);
+  });
+
+  it("advances EU query window and release year ceiling dynamically across future years", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2028-06-15T12:00:00Z"));
+      expect(getReleaseYearCeiling()).toBe(2030);
+      expect(getEuRecentDateWindow()).toEqual({
+        fromIso: "2026-06-15T00:00:00Z",
+        toIso: "2029-06-15T23:59:59Z",
+      });
+      expect(buildEuRecentSolrFq()).toContain(
+        "dates_released_dts:[2026-06-15T00:00:00Z TO 2029-06-15T23:59:59Z]"
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

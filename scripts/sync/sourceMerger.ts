@@ -2,6 +2,7 @@ import { extractMechanicsFromText, normalizeText } from "../../src/lib/scoring";
 import { sanitizeEnglishTags } from "../../src/lib/tags";
 import type { GameRecord, SlopRisk, SwitchPerfTier } from "../../src/lib/types";
 import { classifyEditionType, deriveCanonicalGameId } from "./antiSlop";
+import { getReleaseYearCeiling } from "./dateBounds";
 import type { NormalizedEshopItem } from "./sources/eshop";
 import type { IgdbGameRaw, IgdbTimeToBeat } from "./sources/igdb";
 
@@ -123,6 +124,7 @@ export function mergeRawSources(params: {
   >;
 }): MergedGameCandidate[] {
   const uniqueRecords: MergedGameCandidate[] = [];
+  const releaseYearCeiling = getReleaseYearCeiling();
   const byKey = new Map<string, MergedGameCandidate>();
   const byAppId = new Map<string, MergedGameCandidate>();
   const byAltName = new Map<string, MergedGameCandidate>();
@@ -483,8 +485,8 @@ export function mergeRawSources(params: {
     }
     if (
       item.releaseYear &&
-      item.releaseYear <= 2027 &&
-      (!target.switchReleaseYear || target.switchReleaseYear > 2027)
+      item.releaseYear <= releaseYearCeiling &&
+      (!target.switchReleaseYear || target.switchReleaseYear > releaseYearCeiling)
     ) {
       target.switchReleaseYear = item.releaseYear;
     }

@@ -1,4 +1,5 @@
 import { getGamesAmerica, type GameUS } from "nintendo-switch-eshop";
+import { getReleaseYearCeiling } from "../dateBounds";
 import { convertToUsd, type FxRates, type NormalizedEshopItem } from "./fx";
 
 export async function fetchUsEshopCatalog(
@@ -30,6 +31,7 @@ export async function fetchUsEshopCatalog(
       return (b.description ? 1 : 0) - (a.description ? 1 : 0);
     });
 
+    const releaseYearCeiling = getReleaseYearCeiling();
     return sorted.slice(0, limit).map((g) => {
       const reg = typeof g.msrp === "number" ? g.msrp : null;
       const sale = typeof g.salePrice === "number" ? g.salePrice : null;
@@ -69,7 +71,7 @@ export async function fetchUsEshopCatalog(
         isSwitch2: (g.platform ?? "").toLowerCase().includes("switch 2"),
         hasSwitch2Upgrade: g.title.toLowerCase().includes("switch 2 edition"),
         ns2CompatibilityCode: null,
-        releaseYear: parsedYear && parsedYear <= 2027 ? parsedYear : null,
+        releaseYear: parsedYear && parsedYear <= releaseYearCeiling ? parsedYear : null,
         popularityRank: null,
         currency: "USD",
         regularPrice: reg,

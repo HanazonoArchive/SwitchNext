@@ -1,3 +1,4 @@
+import { getEuRecentDateWindow, getReleaseYearCeiling } from "../dateBounds";
 import {
   convertToUsd,
   extractProductCodeCore,
@@ -50,8 +51,11 @@ function convertEuSolrDoc(d: EuSolrDoc, fx: FxRates): NormalizedEshopItem {
   const effective = low ?? reg;
   const yearMatch = d.dates_released_dts?.[0]?.match(/^(\d{4})/);
   const parsedYear = yearMatch ? Number(yearMatch[1]) : null;
+  const releaseYearCeiling = getReleaseYearCeiling();
   const releaseYear =
-    parsedYear && parsedYear >= 1980 && parsedYear <= 2027 ? parsedYear : null;
+    parsedYear && parsedYear >= 1980 && parsedYear <= releaseYearCeiling
+      ? parsedYear
+      : null;
   const productCode = d.product_code_txt?.[0] ?? null;
 
   const playsSwitch2 =
@@ -124,6 +128,14 @@ async function fetchEuSolrPageRange(
   return docsOut;
 }
 
+/**
+ * Builds the Solr filter query for recent EU releases across a rolling [now - 2y, now + 1y] window.
+ */
+export function buildEuRecentSolrFq(now = new Date()): string {
+  const { fromIso, toIso } = getEuRecentDateWindow(now);
+  return `type:GAME AND system_type:nintendoswitch* AND dates_released_dts:[${fromIso} TO ${toIso}]`;
+}
+
 export async function fetchEuEshopCatalog(
   fx: FxRates,
   limit = 2500
@@ -139,7 +151,7 @@ export async function fetchEuEshopCatalog(
         limit
       ),
       fetchEuSolrPageRange(
-        "type:GAME AND system_type:nintendoswitch* AND dates_released_dts:[2024-01-01T00:00:00Z TO 2026-12-31T23:59:59Z]",
+        buildEuRecentSolrFq(),
         "dates_released_dts desc",
         Math.min(1250, limit)
       ),
