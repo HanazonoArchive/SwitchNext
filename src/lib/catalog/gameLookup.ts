@@ -20,9 +20,43 @@ export interface GameDetailPayload {
   relatedGames: RankedGame[];
 }
 
+const BROAD_GENRES = new Set(["action", "adventure", "indie", "arcade"]);
+
+function scoreRelatedCandidate(
+  primary: GameRecord,
+  cand: GameRecord
+): number {
+  let score = cand.effectiveQualityScore * 0.25;
+  if (primary.franchiseId != null && cand.franchiseId === primary.franchiseId) {
+    score += 50;
+  }
+  if (
+    (primary.igdbId != null && cand.similarIgdbIds.includes(primary.igdbId)) ||
+    (cand.igdbId != null && primary.similarIgdbIds.includes(cand.igdbId))
+  ) {
+    score += 40;
+  }
+
+  const pGenres = new Set(primary.genres.map((g) => g.toLowerCase()));
+  for (const g of cand.genres) {
+    const gl = g.toLowerCase();
+    if (pGenres.has(gl)) {
+      score += BROAD_GENRES.has(gl) ? 3 : 16;
+    }
+  }
+
+  const pMech = new Set(primary.mechanicsTags.map((m) => m.toLowerCase()));
+  for (const m of cand.mechanicsTags) {
+    if (pMech.has(m.toLowerCase())) {
+      score += 10;
+    }
+  }
+  return score;
+}
+
 /**
  * Loads a single game by slug from Neon Postgres along with hydrated storefront offers,
- * publisher telemetry, computed ScoreBreakdown, and up to 6 deduplicated related Switch titles.
+ * publisher telemetry, computed ScoreBreakdown, and top 4 related Switch titles.
  */
 export async function getGameDetailBySlug(
   rawSlug: string
@@ -52,8 +86,12 @@ export async function getGameDetailBySlug(
   if (safeSimIds.length > 0) {
     relatedConds.push(inArray(games.igdbId, safeSimIds));
   }
-  if (primaryRow.genres[0]) {
-    relatedConds.push(sql`${primaryRow.genres[0]} = ANY(${games.genres})`);
+  const specificGenre = primaryRow.genres.find(
+    (g) => !BROAD_GENRES.has(g.toLowerCase())
+  );
+  const queryGenre = specificGenre ?? primaryRow.genres[0];
+  if (queryGenre) {
+    relatedConds.push(sql`${queryGenre} = ANY(${games.genres})`);
   }
 
   let candidateRelatedRows: CatalogGameRow[] = [];
@@ -70,7 +108,7 @@ export async function getGameDetailBySlug(
           )!
         )
         .orderBy(desc(games.effectiveQualityScore))
-        .limit(24)
+        .limit(36)
     );
   }
 
@@ -90,7 +128,9 @@ export async function getGameDetailBySlug(
         (!primaryBaseKey || normalizeBaseTitleKey(g.title) !== primaryBaseKey) &&
         g.craftLegitimacyScore >= 35
     )
-  ).slice(0, 6);
+  )
+    .sort((a, b) => scoreRelatedCandidate(primaryGame, b) - scoreRelatedCandidate(primaryGame, a))
+    .slice(0, 4);
 
   const { ranked } = rankCandidatesWithMMR({
     catalogForIdf: [primaryGame, ...dedupedRelated],
