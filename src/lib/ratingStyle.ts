@@ -1,3 +1,5 @@
+import type { GameRecord } from "./types";
+
 export interface RatingVisualStyle {
   /** Box badge for tiles/cards: bright grade background, crisp border, bold dark text */
   badgeClass: string;
@@ -5,6 +7,23 @@ export interface RatingVisualStyle {
   textClass: string;
   /** Progress bar fill for Score meters */
   barClass: string;
+}
+
+export const UNRATED_VISUAL_STYLE: RatingVisualStyle = {
+  badgeClass: "bg-[#1c2028] border-[#323947] text-[#9ba3b0]",
+  textClass: "text-[#9ba3b0]",
+  barClass: "bg-[#323947]",
+};
+
+/**
+ * Returns true when a title lacks both critic and user review counts so UI views
+ * display an honest Unrated state instead of the internal Bayesian prior (45).
+ */
+export function isUnratedGame(
+  game: Pick<GameRecord, "criticCount" | "userCount" | "isUnrated">
+): boolean {
+  if (typeof game.isUnrated === "boolean") return game.isUnrated;
+  return (game.criticCount ?? 0) === 0 && (game.userCount ?? 0) === 0;
 }
 
 export function getRatingStyle(score: number): RatingVisualStyle {

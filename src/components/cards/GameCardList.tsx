@@ -61,7 +61,7 @@ export function GameCardList({
 
         <div className="flex md:hidden items-center gap-2 pt-0.5 font-mono tabular-nums text-[11px]">
           <span
-            title="Weighted quality score out of 100"
+            title={vm.ratingTooltip}
             className={`inline-flex items-center px-1.5 py-0.5 rounded border font-bold leading-none ${vm.ratingStyle.badgeClass}`}
           >
             {vm.ratingDisplay}
@@ -107,7 +107,7 @@ export function GameCardList({
         </div>
 
         <span
-          title="Weighted quality score out of 100"
+          title={vm.ratingTooltip}
           className={`w-9 h-8 rounded border flex items-center justify-center text-sm font-bold leading-none ${vm.ratingStyle.badgeClass}`}
         >
           {vm.ratingDisplay}

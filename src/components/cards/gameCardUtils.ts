@@ -1,13 +1,20 @@
 import { formatPriceFromUsd } from "@/lib/currency";
 import { formatJpListingCaveat, isGenuineJpExclusive } from "@/lib/jpImport";
-import { getRatingStyle, type RatingVisualStyle } from "@/lib/ratingStyle";
+import {
+  getRatingStyle,
+  isUnratedGame,
+  UNRATED_VISUAL_STYLE,
+  type RatingVisualStyle,
+} from "@/lib/ratingStyle";
 import { sanitizeEnglishTags } from "@/lib/tags";
 import type { GameRecord, ScoreBreakdown } from "@/lib/types";
 
 export interface CardViewModel {
   priceLabel: string;
   isSale: boolean;
-  ratingDisplay: number;
+  isUnrated: boolean;
+  ratingDisplay: string;
+  ratingTooltip: string;
   ratingStyle: RatingVisualStyle;
   playtimeLabel: string;
   yearLabel: string;
@@ -93,8 +100,15 @@ export function buildCardViewModel(params: {
   } = params;
 
   const price = formatPriceBadge(game, countryCode, fxRates);
-  const ratingDisplay = Math.round(game.effectiveQualityScore);
-  const ratingStyle = getRatingStyle(ratingDisplay);
+  const isUnrated = isUnratedGame(game);
+  const numericRating = Math.round(game.effectiveQualityScore);
+  const ratingDisplay = isUnrated ? "—" : String(numericRating);
+  const ratingTooltip = isUnrated
+    ? "Not enough reviews yet"
+    : "Weighted critic and player rating out of 100";
+  const ratingStyle = isUnrated
+    ? UNRATED_VISUAL_STYLE
+    : getRatingStyle(numericRating);
   const playtimeLabel =
     game.hltbMainH && game.hltbMainH > 0
       ? `${Number.isInteger(game.hltbMainH) ? game.hltbMainH : game.hltbMainH.toFixed(1)}h`
@@ -104,7 +118,7 @@ export function buildCardViewModel(params: {
   const editorialPitch =
     formatDescriptionPreview(game.oneLineHook) ||
     formatDescriptionPreview(game.summary) ||
-    `${ratingDisplay >= 82 ? "Acclaimed" : "Notable"} ${
+    `${!isUnrated && numericRating >= 82 ? "Acclaimed" : "Notable"} ${
       game.genres.slice(0, 2).join(" & ") || "Switch"
     } experience.`;
 
@@ -164,7 +178,9 @@ export function buildCardViewModel(params: {
   return {
     priceLabel: price.label,
     isSale: price.isSale,
+    isUnrated,
     ratingDisplay,
+    ratingTooltip,
     ratingStyle,
     playtimeLabel,
     yearLabel,

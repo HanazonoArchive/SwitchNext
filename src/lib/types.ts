@@ -98,6 +98,7 @@ export interface GameRecord {
   userCount: number;
   bayesianScore: number;
   effectiveQualityScore: number;
+  isUnrated?: boolean;
   hltbMainH: number | null;
   hltbCompH: number | null;
   wikiPageviews30d: number;

@@ -340,6 +340,7 @@ export function mapRawRowsToGameRecords(
       userCount: r.userCount,
       bayesianScore: r.bayesianScore,
       effectiveQualityScore: r.effectiveQualityScore,
+      isUnrated: r.criticCount === 0 && r.userCount === 0,
       hltbMainH: r.hltbMainH,
       hltbCompH: r.hltbCompH,
       wikiPageviews30d: r.wikiPageviews30d,

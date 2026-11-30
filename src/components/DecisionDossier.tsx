@@ -5,7 +5,11 @@ import { animate, createScope } from "animejs";
 import { X } from "lucide-react";
 import { DEFAULT_COUNTRY_CODE, DEFAULT_USD_FX_RATES } from "@/lib/currency";
 import { formatJpListingCaveat } from "@/lib/jpImport";
-import { getRatingStyle } from "@/lib/ratingStyle";
+import {
+  getRatingStyle,
+  isUnratedGame,
+  UNRATED_VISUAL_STYLE,
+} from "@/lib/ratingStyle";
 import { sanitizeEnglishTags } from "@/lib/tags";
 import type {
   DlcItem,
@@ -299,8 +303,15 @@ export function DecisionDossier({
         : null);
 
   const perfText = formatPerfLabel(game.switchPerfTier);
-  const ratingDisplay = Math.round(game.effectiveQualityScore);
-  const ratingStyle = getRatingStyle(ratingDisplay);
+  const isUnrated = isUnratedGame(game);
+  const numericRating = Math.round(game.effectiveQualityScore);
+  const ratingDisplay = isUnrated ? "—" : String(numericRating);
+  const ratingTooltip = isUnrated
+    ? "Not enough reviews yet"
+    : "Weighted critic and player rating out of 100";
+  const ratingStyle = isUnrated
+    ? UNRATED_VISUAL_STYLE
+    : getRatingStyle(numericRating);
   const rawCaveat = curatedNote?.caveat?.trim() || game.postLaunchNote || null;
   const jpCaveat = formatJpListingCaveat(game);
   const distinctCaveat =
@@ -329,7 +340,7 @@ export function DecisionDossier({
         <div className="shrink-0 z-10 flex items-center justify-between gap-3 px-5 py-3.5 bg-[#15181e]/95 border-b border-[#252a34] backdrop-blur-sm">
           <div className="flex items-center gap-3 min-w-0">
             <span
-              title="Weighted critic and player rating out of 100"
+              title={ratingTooltip}
               className={`shrink-0 inline-flex items-center justify-center min-w-10 h-10 px-2 rounded border font-mono tabular-nums text-base font-bold leading-none ${ratingStyle.badgeClass}`}
             >
               {ratingDisplay}

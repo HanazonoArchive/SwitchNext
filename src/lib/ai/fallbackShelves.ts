@@ -1,4 +1,5 @@
 import { formatJpListingCaveat } from "../jpImport";
+import { isUnratedGame } from "../ratingStyle";
 import type {
   CuratedPick,
   DiscoverFilters,
@@ -70,18 +71,21 @@ export function toCuratedPick(
   shelfName: string,
   modeHighlight: string
 ): CuratedPick {
+  const isUnrated = isUnratedGame(item.game);
   const pulled =
     item.scores.matchedPulledBy.length > 0
       ? `Pairs with ${item.scores.matchedPulledBy[0]}`
       : item.scores.matchedTags.length > 0
         ? `Recommended for ${item.scores.matchedTags.slice(0, 2).join(" & ")} appeal`
-        : `${modeHighlight} (${Math.round(item.game.effectiveQualityScore)} rating)`;
+        : isUnrated
+          ? `${modeHighlight} (Unrated)`
+          : `${modeHighlight} (${Math.round(item.game.effectiveQualityScore)} rating)`;
   const rawDesc = (item.game.oneLineHook || item.game.summary || "")
     .replace(/\s+/g, " ")
     .trim();
   const summary =
     rawDesc ||
-    `${Math.round(item.game.effectiveQualityScore) >= 82 ? "Acclaimed" : "Distinctive"} ${
+    `${!isUnrated && Math.round(item.game.effectiveQualityScore) >= 82 ? "Acclaimed" : "Distinctive"} ${
       item.game.genres.slice(0, 2).join(" & ") || "Switch"
     } experience.`;
 

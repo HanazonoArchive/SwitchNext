@@ -178,6 +178,9 @@ export function FilterSidebar({
               placeholder="Any"
               onChange={(v) => onUpdateFilters((f) => ({ ...f, minScore: v }))}
             />
+            <p className="text-[11px] text-[#68707d] -mt-1.5 leading-snug">
+              When set, hides unrated titles without critic or player reviews.
+            </p>
           </div>
 
           <hr className="border-[#252a34]" />

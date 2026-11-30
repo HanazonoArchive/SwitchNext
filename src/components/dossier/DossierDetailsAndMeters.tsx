@@ -1,6 +1,6 @@
 "use client";
 
-import { getRatingStyle } from "@/lib/ratingStyle";
+import { getRatingStyle, isUnratedGame } from "@/lib/ratingStyle";
 import type { GameRecord, ScoreBreakdown } from "@/lib/types";
 import {
   formatConsoleLabel,
@@ -119,11 +119,23 @@ export function DossierDetailsAndMeters({
                 : "How closely this game matches your genres and filters"
             }
           />
-          <MeterRow
-            label="Overall Rating"
-            value={game.effectiveQualityScore}
-            hint={`Critics ${game.criticScore ?? "—"}/100 (${game.criticCount} reviews) | Players ${game.userScore ?? "—"}/100 (${game.userCount})${game.postLaunchRedemption ? " | Improved with updates" : ""}`}
-          />
+          {isUnratedGame(game) ? (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="text-[#9ba3b0]">Overall Rating</span>
+                <span className="font-mono text-[#9ba3b0]">Unrated</span>
+              </div>
+              <p className="text-[11px] text-[#68707d]">
+                Unrated: no critic or player reviews yet
+              </p>
+            </div>
+          ) : (
+            <MeterRow
+              label="Overall Rating"
+              value={game.effectiveQualityScore}
+              hint={`Critics ${game.criticScore ?? "—"}/100 (${game.criticCount} reviews) | Players ${game.userScore ?? "—"}/100 (${game.userCount})${game.postLaunchRedemption ? " | Improved with updates" : ""}`}
+            />
+          )}
           <MeterRow
             label="Track Record"
             value={game.craftLegitimacyScore}

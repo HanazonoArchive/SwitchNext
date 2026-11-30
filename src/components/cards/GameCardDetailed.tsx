@@ -64,7 +64,7 @@ export function GameCardDetailed({
               {vm.priceLabel}
             </span>
             <span
-              title="Weighted quality score out of 100"
+              title={vm.ratingTooltip}
               className={`inline-flex items-center px-1.5 py-0.5 rounded border text-xs font-bold leading-none shrink-0 ${vm.ratingStyle.badgeClass}`}
             >
               {vm.ratingDisplay}

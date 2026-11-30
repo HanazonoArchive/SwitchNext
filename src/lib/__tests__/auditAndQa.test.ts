@@ -438,5 +438,60 @@ describe("White-Box, Black-Box & Non-Functional QA Suite", () => {
       expect(importEligible.some((g) => g.id === unlinkedWestern.id)).toBe(false);
       expect(importEligible.some((g) => g.slug === "taito-milestones-5-jp")).toBe(true);
     });
+
+    it("renders Unrated dash and neutral badge instead of the 45 prior when critic and user counts are 0", () => {
+      const base = catalog.find((g) => g.slug === "breath-of-the-wild")!;
+      const unratedGame = {
+        ...base,
+        criticScore: null,
+        criticCount: 0,
+        userScore: null,
+        userCount: 0,
+        bayesianScore: 45,
+        effectiveQualityScore: 45,
+      };
+      const ratedGame = {
+        ...base,
+        criticScore: 81,
+        criticCount: 3,
+        userScore: null,
+        userCount: 0,
+        bayesianScore: 76,
+        effectiveQualityScore: 76,
+      };
+      const baseScores = {
+        composite: 50,
+        quality: 45,
+        tasteMatch: 0,
+        graphMatch: 0,
+        hiddenGem: 0,
+        dealValue: 0,
+        craftLegitimacy: 60,
+        matchedPulledBy: [],
+        matchedTags: [],
+      };
+
+      const unratedVm = buildCardViewModel({
+        game: unratedGame,
+        scores: baseScores,
+        countryCode: "US",
+        fxRates: DEFAULT_USD_FX_RATES,
+      });
+      expect(unratedVm.isUnrated).toBe(true);
+      expect(unratedVm.ratingDisplay).toBe("—");
+      expect(unratedVm.ratingDisplay).not.toBe("45");
+      expect(unratedVm.ratingTooltip).toBe("Not enough reviews yet");
+      expect(unratedVm.ratingStyle.badgeClass).toContain("bg-[#1c2028]");
+      expect(unratedVm.ratingStyle.badgeClass).not.toContain("bg-[#f97316]");
+
+      const ratedVm = buildCardViewModel({
+        game: ratedGame,
+        scores: { ...baseScores, quality: 76 },
+        countryCode: "US",
+        fxRates: DEFAULT_USD_FX_RATES,
+      });
+      expect(ratedVm.isUnrated).toBe(false);
+      expect(ratedVm.ratingDisplay).toBe("76");
+    });
   });
 });
