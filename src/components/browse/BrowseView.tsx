@@ -1,7 +1,14 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { OverlayScrollArea } from "@/components/OverlayScroll";
 import { CatalogResultsView } from "@/components/discovery/CatalogResultsView";
 import { ModeToolbar } from "@/components/discovery/ModeToolbar";
@@ -21,7 +28,12 @@ import {
   type BrowseUrlState,
 } from "@/lib/navigation/browseParams";
 import { DEFAULT_GENRES, PAGE_SIZE } from "@/lib/storage/catalogConstants";
-import type { DiscoverFilters, DiscoverResponse, SortOrder } from "@/lib/types";
+import type {
+  DiscoverFilters,
+  DiscoverResponse,
+  DiscoveryMode,
+  SortOrder,
+} from "@/lib/types";
 
 export function BrowseView({
   initialUrlState,
@@ -54,6 +66,11 @@ export function BrowseView({
   const fxRates = useFxRates(initialFxRates);
 
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [isRoutePending, startTransition] = useTransition();
+  const [pendingModeState, setPendingModeState] = useState<{
+    mode: DiscoveryMode;
+    toHref: string;
+  } | null>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const mainScrollWrapRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -94,17 +111,32 @@ export function BrowseView({
     scrollWorkspaceTop();
   }, [searchKey, scrollWorkspaceTop]);
 
+  const currentHref = useMemo(
+    () => buildBrowseUrl({ filters, sortBy, page }),
+    [filters, sortBy, page]
+  );
+
   const navigateState = useCallback(
     (next: Partial<BrowseUrlState>) => {
-      router.push(
-        buildBrowseUrl({
-          filters: next.filters ?? filters,
-          sortBy: next.sortBy ?? sortBy,
-          page: next.page ?? 1,
-        })
-      );
+      const nextFilters = next.filters ?? filters;
+      const nextHref = buildBrowseUrl({
+        filters: nextFilters,
+        sortBy: next.sortBy ?? sortBy,
+        page: next.page ?? 1,
+      });
+      if (nextHref === currentHref) return;
+
+      if (nextFilters.mode !== filters.mode) {
+        setPendingModeState({ mode: nextFilters.mode, toHref: nextHref });
+      } else {
+        setPendingModeState(null);
+      }
+
+      startTransition(() => {
+        router.push(nextHref);
+      });
     },
-    [router, filters, sortBy]
+    [router, filters, sortBy, currentHref]
   );
 
   const updateFilters = useCallback(
@@ -122,8 +154,19 @@ export function BrowseView({
   );
 
   const resetAllFilters = useCallback(() => {
-    router.push("/browse");
+    setPendingModeState(null);
+    startTransition(() => {
+      router.push("/browse");
+    });
   }, [router]);
+
+  const isBrowseBusy = isRoutePending || loading;
+  const activeLoadingMode =
+    isBrowseBusy &&
+    pendingModeState &&
+    (isRoutePending || currentHref === pendingModeState.toHref)
+      ? pendingModeState.mode
+      : null;
 
   const availableGenres =
     data?.meta.availableGenres && data.meta.availableGenres.length > 0
@@ -183,10 +226,15 @@ export function BrowseView({
                 viewMode={prefs.viewMode}
                 totalMatched={totalEligibleCount}
                 hasData={Boolean(data)}
+                loadingMode={activeLoadingMode}
+                isBusy={isBrowseBusy}
                 onUpdateFilters={updateFilters}
                 onChangeSortBy={updateSortBy}
                 onChangeViewMode={setViewMode}
-                onRefresh={() => setRefreshNonce((n) => n + 1)}
+                onRefresh={() => {
+                  setPendingModeState(null);
+                  setRefreshNonce((n) => n + 1);
+                }}
               />
 
               <SearchStatusBar
@@ -194,7 +242,7 @@ export function BrowseView({
                 trimmedPrompt={trimmedPrompt}
                 browseTotalCount={browseTotalCount}
                 hasData={Boolean(data)}
-                loading={loading}
+                loading={isBrowseBusy}
                 onClearSearch={() =>
                   updateFilters((f) => ({ ...f, prompt: "" }))
                 }
@@ -202,10 +250,10 @@ export function BrowseView({
 
               <CatalogResultsView
                 data={data}
-                loading={loading}
+                loading={isBrowseBusy}
                 errorMsg={errorMsg}
                 hasInitialData={Boolean(initialData)}
-                mode={filters.mode}
+                mode={activeLoadingMode ?? filters.mode}
                 sortBy={sortBy}
                 viewMode={prefs.viewMode}
                 trimmedPrompt={trimmedPrompt}
