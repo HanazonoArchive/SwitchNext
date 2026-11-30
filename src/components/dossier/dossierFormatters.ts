@@ -53,14 +53,41 @@ export function formatOriginLabel(origin: GameRecord["releaseOrigin"]): string {
   }
 }
 
-export function formatHiddenGemHint(score: number): string {
-  if (score >= 70) {
+export interface HiddenGemHintInput {
+  score: number;
+  criticCount: number;
+  userCount: number;
+  wikiPageviews30d: number;
+}
+
+export function formatHiddenGemHint(input: HiddenGemHintInput): string {
+  if (input.criticCount === 0 && input.userCount === 0) {
+    return "Not enough review data to judge";
+  }
+  if (input.score >= 70) {
     return "High review quality despite low mainstream buzz — true hidden gem";
   }
-  if (score >= 45) {
+  if (input.score >= 45) {
     return "Strong critical standing with moderate mainstream awareness";
   }
   return "Already widely known relative to its review scores";
+}
+
+export function formatTrackRecordHint(
+  game: Pick<
+    GameRecord,
+    "wikiPageviews30d" | "publisherLegitimacyEb" | "criticCount" | "userCount"
+  >
+): string {
+  const noPublisherSignal =
+    game.publisherLegitimacyEb == null ||
+    (game.criticCount === 0 &&
+      game.userCount === 0 &&
+      game.publisherLegitimacyEb <= 0.35);
+  if (game.wikiPageviews30d === 0 && noPublisherSignal) {
+    return "Limited data: score is mostly neutral by default";
+  }
+  return `Publisher reputation and sustained interest (${game.wikiPageviews30d.toLocaleString()} monthly Wikipedia readers)`;
 }
 
 export function formatSingleParagraph(raw: string | null | undefined): string | null {

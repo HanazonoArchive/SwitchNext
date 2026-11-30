@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import {
+  formatHiddenGemHint,
+  formatTrackRecordHint,
+} from "@/components/dossier/dossierFormatters";
 import { DiscoverRequestSchema } from "@/app/api/discover/schema";
 import { buildCardViewModel } from "@/components/cards/gameCardUtils";
 import { applyDeterministicFilters } from "@/lib/catalog/filters";
@@ -492,6 +496,62 @@ describe("White-Box, Black-Box & Non-Functional QA Suite", () => {
       });
       expect(ratedVm.isUnrated).toBe(false);
       expect(ratedVm.ratingDisplay).toBe("76");
+    });
+
+    it("formats Hidden Gem and Track Record hints honestly when review or publisher data is missing", () => {
+      expect(
+        formatHiddenGemHint({
+          score: 12,
+          criticCount: 0,
+          userCount: 0,
+          wikiPageviews30d: 0,
+        })
+      ).toBe("Not enough review data to judge");
+
+      expect(
+        formatHiddenGemHint({
+          score: 25,
+          criticCount: 40,
+          userCount: 150,
+          wikiPageviews30d: 30000,
+        })
+      ).toBe("Already widely known relative to its review scores");
+
+      expect(
+        formatHiddenGemHint({
+          score: 55,
+          criticCount: 18,
+          userCount: 40,
+          wikiPageviews30d: 3000,
+        })
+      ).toBe("Strong critical standing with moderate mainstream awareness");
+
+      expect(
+        formatHiddenGemHint({
+          score: 82,
+          criticCount: 12,
+          userCount: 45,
+          wikiPageviews30d: 120,
+        })
+      ).toBe("High review quality despite low mainstream buzz — true hidden gem");
+
+      expect(
+        formatTrackRecordHint({
+          wikiPageviews30d: 0,
+          publisherLegitimacyEb: undefined,
+          criticCount: 0,
+          userCount: 0,
+        })
+      ).toBe("Limited data: score is mostly neutral by default");
+
+      expect(
+        formatTrackRecordHint({
+          wikiPageviews30d: 4500,
+          publisherLegitimacyEb: 0.9,
+          criticCount: 50,
+          userCount: 120,
+        })
+      ).toContain("4,500 monthly Wikipedia readers");
     });
   });
 });

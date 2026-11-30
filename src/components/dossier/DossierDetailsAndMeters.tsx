@@ -6,6 +6,7 @@ import {
   formatConsoleLabel,
   formatHiddenGemHint,
   formatTag,
+  formatTrackRecordHint,
 } from "./dossierFormatters";
 
 function MeterRow({
@@ -139,13 +140,36 @@ export function DossierDetailsAndMeters({
           <MeterRow
             label="Track Record"
             value={game.craftLegitimacyScore}
-            hint={`Publisher reputation and sustained interest (${game.wikiPageviews30d.toLocaleString()} monthly Wikipedia readers)`}
+            hint={formatTrackRecordHint(game)}
           />
-          <MeterRow
-            label="Hidden Gem"
-            value={scores.hiddenGem}
-            hint={formatHiddenGemHint(scores.hiddenGem)}
-          />
+          {isUnratedGame(game) ? (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="text-[#9ba3b0]">Hidden Gem</span>
+                <span className="font-mono text-[#68707d]">—</span>
+              </div>
+              <div className="h-1.5 w-full bg-[#0e1014] rounded-sm overflow-hidden border border-[#252a34]" />
+              <p className="text-[11px] text-[#68707d]">
+                {formatHiddenGemHint({
+                  score: scores.hiddenGem,
+                  criticCount: game.criticCount,
+                  userCount: game.userCount,
+                  wikiPageviews30d: game.wikiPageviews30d,
+                })}
+              </p>
+            </div>
+          ) : (
+            <MeterRow
+              label="Hidden Gem"
+              value={scores.hiddenGem}
+              hint={formatHiddenGemHint({
+                score: scores.hiddenGem,
+                criticCount: game.criticCount,
+                userCount: game.userCount,
+                wikiPageviews30d: game.wikiPageviews30d,
+              })}
+            />
+          )}
         </div>
       )}
     </>
