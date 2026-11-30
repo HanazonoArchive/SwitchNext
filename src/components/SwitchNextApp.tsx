@@ -196,6 +196,15 @@ export function SwitchNextApp({
     writeLibrary(library.filter((e) => e.gameId !== gameId));
   };
 
+  const handleToggleQuickLove = (game: GameRecord) => {
+    const existing = library.find((e) => e.gameId === game.id);
+    if (existing?.status === "loved") {
+      handleRemoveLibrary(game.id);
+      return;
+    }
+    handleLibraryAction(game, "loved");
+  };
+
   const handlePromptSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     updateFilters((f) => ({ ...f, prompt: promptDraft }));
@@ -300,8 +309,23 @@ export function SwitchNextApp({
 
               <OnboardingQuiz
                 visible={isMounted && library.length === 0 && !quizDismissed}
+                isMounted={isMounted}
+                starterVibes={filters.starterVibes ?? []}
+                lovedCount={lovedCount}
+                libraryStatusMap={libraryStatusMap}
+                onUpdateVibes={(nextVibes) =>
+                  updateFilters((f) => ({
+                    ...f,
+                    starterVibes:
+                      nextVibes.length > 0
+                        ? nextVibes.slice(0, 8)
+                        : DEFAULT_FILTERS.starterVibes,
+                  }))
+                }
+                onToggleLove={handleToggleQuickLove}
                 onStartNow={() => setLibraryOpen(true)}
                 onDismiss={() => setQuizDismissed(true)}
+                onReopen={() => setQuizDismissed(false)}
               />
 
               <SearchStatusBar

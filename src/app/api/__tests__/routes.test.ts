@@ -15,6 +15,8 @@ import {
   isValidEshopCountryCode,
 } from "@/lib/currency";
 import { setCachedJson } from "@/lib/rateLimit";
+import { PLAY_MOOD_PRESETS } from "@/lib/storage/playMoodPresets";
+import { DiscoverRequestSchema } from "../discover/schema";
 import type { DiscoverResponse } from "@/lib/types";
 import {
   isEnglishLangTag,
@@ -807,5 +809,62 @@ describe("API Route Integration Tests", () => {
 
     // Escapes SQL LIKE wildcards so malicious %/_ search input cannot cause wildcard DoS
     expect(escapeLikePattern("100%_test\\path")).toBe("100\\%\\_test\\\\path");
+  });
+
+  it("produces dynamic personalized shelf titles for loved games and Play Mood presets", async () => {
+    // Every PLAY_MOOD_PRESET vibe passes strict DiscoverRequestSchema validation
+    for (const preset of PLAY_MOOD_PRESETS) {
+      const parsed = DiscoverRequestSchema.safeParse({
+        filters: { consoleTarget: "switch1", starterVibes: preset.vibes },
+        library: [],
+      });
+      expect(parsed.success).toBe(true);
+    }
+
+    const botw = fixtureCatalog.find((g) => g.title.includes("Breath of the Wild"))!;
+
+    const lovedRes = await discoverPost(
+      new Request("http://localhost:3000/api/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.31" },
+        body: JSON.stringify({
+          filters: { consoleTarget: "switch1", mode: "balanced" },
+          library: [
+            {
+              gameId: botw.id,
+              canonicalGameId: botw.canonicalGameId,
+              title: botw.title,
+              status: "loved",
+            },
+          ],
+          page: 1,
+        }),
+      })
+    );
+    expect(lovedRes.status).toBe(200);
+    const lovedData = (await lovedRes.json()) as DiscoverResponse;
+    expect(lovedData.meta.coldStart).toBe(false);
+    expect(lovedData.shelves[0]?.name).toContain("Because You Loved");
+    expect(lovedData.shelves[0]?.name).toContain(botw.title);
+
+    const moodRes = await discoverPost(
+      new Request("http://localhost:3000/api/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.32" },
+        body: JSON.stringify({
+          filters: {
+            consoleTarget: "switch1",
+            mode: "balanced",
+            starterVibes: ["cozy", "farming"],
+          },
+          library: [],
+          page: 1,
+        }),
+      })
+    );
+    expect(moodRes.status).toBe(200);
+    const moodData = (await moodRes.json()) as DiscoverResponse;
+    expect(moodData.meta.coldStart).toBe(false);
+    expect(moodData.shelves[0]?.name).toContain("Matched to Your Mood");
   });
 });

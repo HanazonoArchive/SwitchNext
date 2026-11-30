@@ -2,6 +2,7 @@ import type {
   CuratedPick,
   DiscoverFilters,
   DiscoverResponse,
+  LibraryEntry,
   RankedGame,
 } from "../types";
 
@@ -107,13 +108,136 @@ export function getTargetShelfSize(rankedCount: number): number {
   return Math.max(1, Math.min(MAX_SHELF_PICKS, Math.floor(rankedCount / 4)));
 }
 
+function formatTagHeading(rawTag: string): string {
+  return rawTag
+    .trim()
+    .split(/\s+/)
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ""))
+    .join(" ");
+}
+
+function findDominantAnchorTitle(
+  ranked: RankedGame[],
+  library: LibraryEntry[]
+): string | null {
+  const loved = library.filter((e) => e.status === "loved");
+  if (loved.length === 0) return null;
+
+  const counts = new Map<string, number>();
+  for (const item of ranked.slice(0, 30)) {
+    const anchor = item.scores.matchedPulledBy[0];
+    if (anchor) counts.set(anchor, (counts.get(anchor) ?? 0) + 1);
+  }
+
+  let bestTitle: string | null = null;
+  let bestCount = 0;
+  for (const [title, count] of counts.entries()) {
+    if (count > bestCount) {
+      bestTitle = title;
+      bestCount = count;
+    }
+  }
+  return bestTitle ?? loved[loved.length - 1]?.title ?? null;
+}
+
+function findTopRecurringMatchedTag(
+  ranked: RankedGame[],
+  activeVibes: string[]
+): string | null {
+  const vibeSet = new Set(activeVibes.map((v) => v.toLowerCase()));
+  const counts = new Map<string, number>();
+  for (const item of ranked.slice(0, 35)) {
+    for (const tag of item.scores.matchedTags) {
+      const lower = tag.trim().toLowerCase();
+      if (!lower || vibeSet.has(lower)) continue;
+      counts.set(lower, (counts.get(lower) ?? 0) + 1);
+    }
+  }
+
+  let bestTag: string | null = null;
+  let bestCount = 0;
+  for (const [tag, count] of counts.entries()) {
+    if (count > bestCount) {
+      bestTag = tag;
+      bestCount = count;
+    }
+  }
+  return bestTag;
+}
+
+export interface ShelfHeadings {
+  primary: { name: string; subtitle: string };
+  gems: { name: string; subtitle: string };
+  alternatives: { name: string; subtitle: string };
+}
+
+export function buildShelfHeadings(
+  ranked: RankedGame[],
+  filters: DiscoverFilters,
+  library: LibraryEntry[] = []
+): ShelfHeadings {
+  const anchorTitle = findDominantAnchorTitle(ranked, library);
+  const activeVibes = (filters.starterVibes ?? [])
+    .map((v) => v.trim())
+    .filter(Boolean);
+  const isPersonalized = Boolean(anchorTitle) || activeVibes.length > 0;
+  const formattedVibes = activeVibes.slice(0, 2).map(formatTagHeading).join(" & ");
+  const topMatchedTag = isPersonalized
+    ? findTopRecurringMatchedTag(ranked, activeVibes)
+    : null;
+
+  const primary = anchorTitle
+    ? {
+        name: `Because You Loved ${anchorTitle}`,
+        subtitle:
+          activeVibes.length > 0
+            ? `Tuned to ${anchorTitle} and your ${formattedVibes} mood`
+            : "Games sharing mechanics, pacing, and DNA with your favorites",
+      }
+    : activeVibes.length > 0
+      ? {
+          name: `Matched to Your Mood: ${formattedVibes}`,
+          subtitle: "Ranked Switch recommendations calibrated to your active vibe filters",
+        }
+      : {
+          name: "Top Picks Across Switch",
+          subtitle: "Highest-scoring verified standouts matching your current setup",
+        };
+
+  const gems = isPersonalized
+    ? {
+        name: topMatchedTag
+          ? `Beyond the Obvious: ${formatTagHeading(topMatchedTag)}`
+          : "Under-the-Radar Taste Matches",
+        subtitle: "Overlooked titles sharing traits with your active taste profile",
+      }
+    : {
+        name: "Hidden Gems Worth Discovering",
+        subtitle: "Critically strong titles often missed on mainstream lists",
+      };
+
+  const alternatives = isPersonalized
+    ? {
+        name: "More Matches & Value Picks",
+        subtitle: "Additional personalized picks balancing demos, playtime, and USD price",
+      }
+    : {
+        name: "Strong Alternatives & Value",
+        subtitle: "Diverse picks balancing demo availability, playtime, and USD price",
+      };
+
+  return { primary, gems, alternatives };
+}
+
 export function buildFallbackShelves(
   ranked: RankedGame[],
-  filters: DiscoverFilters
+  filters: DiscoverFilters,
+  library: LibraryEntry[] = []
 ): DiscoverResponse["shelves"] {
   const usedIds = new Set<number>();
   const targetPerShelf = getTargetShelfSize(ranked.length);
   const modeHighlight = getModeHighlight(filters);
+  const headings = buildShelfHeadings(ranked, filters, library);
   const pickItem = (item: RankedGame, shelfName: string) => {
     usedIds.add(item.game.id);
     return toCuratedPick(item, shelfName, modeHighlight);
@@ -124,9 +248,9 @@ export function buildFallbackShelves(
   const primary = ranked.slice(0, targetPerShelf);
   if (primary.length > 0) {
     shelves.push({
-      name: "Best Match For Your Profile",
-      subtitle: "Highest combined quality, taste alignment, and verified craft",
-      picks: primary.map((p) => pickItem(p, "Best Match For Your Profile")),
+      name: headings.primary.name,
+      subtitle: headings.primary.subtitle,
+      picks: primary.map((p) => pickItem(p, headings.primary.name)),
     });
   }
 
@@ -137,9 +261,9 @@ export function buildFallbackShelves(
 
   if (gemCandidates.length > 0) {
     shelves.push({
-      name: "Overlooked Gems",
-      subtitle: "High critical/craft quality relative to mainstream mindshare",
-      picks: gemCandidates.map((p) => pickItem(p, "Overlooked Gems")),
+      name: headings.gems.name,
+      subtitle: headings.gems.subtitle,
+      picks: gemCandidates.map((p) => pickItem(p, headings.gems.name)),
     });
   }
 
@@ -149,11 +273,9 @@ export function buildFallbackShelves(
 
   if (dealOrImport.length > 0) {
     shelves.push({
-      name: "Strong Alternatives & Value",
-      subtitle: "Diverse picks balancing demo availability, playtime, and USD price",
-      picks: dealOrImport.map((p) =>
-        pickItem(p, "Strong Alternatives & Value")
-      ),
+      name: headings.alternatives.name,
+      subtitle: headings.alternatives.subtitle,
+      picks: dealOrImport.map((p) => pickItem(p, headings.alternatives.name)),
     });
   }
 

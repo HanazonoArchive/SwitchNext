@@ -111,6 +111,8 @@ export function CatalogResultsView({
   }, [data, loading, viewMode, sortBy]);
 
   const listContainerClass = LIST_CONTAINER_CLASSES[viewMode];
+  const isPersonalized =
+    Boolean(data && !data.meta.coldStart) || libraryStatusMap.size > 0;
   const showCuratedShelves =
     visibleShelves.length > 0 &&
     mode !== "all" &&
@@ -128,6 +130,7 @@ export function CatalogResultsView({
         fitSummary={includeCuratedNotes ? note?.fitSummary : undefined}
         caveat={includeCuratedNotes ? note?.caveat : undefined}
         libraryStatus={libraryStatusMap.get(item.game.id)}
+        isPersonalized={isPersonalized}
         viewMode={viewMode}
         countryCode={countryCode}
         fxRates={fxRates}
@@ -168,6 +171,7 @@ export function CatalogResultsView({
                     title={shelf.name}
                     subtitle={shelf.subtitle}
                     picks={shelf.picks}
+                    isPersonalized={isPersonalized}
                     countryCode={countryCode}
                     fxRates={fxRates}
                     onSelect={onSelectGame}

@@ -9,6 +9,7 @@ interface ShelfCarouselProps {
   title: string;
   subtitle: string;
   picks: CuratedPick[];
+  isPersonalized?: boolean;
   countryCode?: string;
   fxRates?: Record<string, number>;
   onSelect: (game: GameRecord) => void;
@@ -19,6 +20,7 @@ export function ShelfCarousel({
   title,
   subtitle,
   picks,
+  isPersonalized = false,
   countryCode,
   fxRates,
   onSelect,
@@ -120,6 +122,7 @@ export function ShelfCarousel({
               pulledBy={pick.pulledBy}
               fitSummary={pick.fitSummary}
               caveat={pick.caveat}
+              isPersonalized={isPersonalized}
               viewMode="tile"
               countryCode={countryCode}
               fxRates={fxRates}

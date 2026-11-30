@@ -9,6 +9,7 @@ import type {
 } from "../types";
 import {
   buildFallbackShelves,
+  buildShelfHeadings,
   getModeHighlight,
   getTargetShelfSize,
   toCuratedPick,
@@ -98,7 +99,7 @@ export async function curateWithDeepSeek(params: {
 
   if (!selector || topCandidates.length === 0) {
     return {
-      shelves: buildFallbackShelves(ranked, filters),
+      shelves: buildFallbackShelves(ranked, filters, library),
       usedDeepSeek: false,
       modelUsed: "deterministic-math-only",
       promptTokensApprox: 0,
@@ -183,31 +184,32 @@ export async function curateWithDeepSeek(params: {
       }
     };
 
-    const bestPicks = mapIds(parsed.data.best_ids, "Best Match For Your Profile");
-    fillToTarget(bestPicks, ranked, "Best Match For Your Profile");
+    const headings = buildShelfHeadings(ranked, filters, library);
+    const bestPicks = mapIds(parsed.data.best_ids, headings.primary.name);
+    fillToTarget(bestPicks, ranked, headings.primary.name);
 
-    const gemPicks = mapIds(parsed.data.gem_ids, "Overlooked Gems");
+    const gemPicks = mapIds(parsed.data.gem_ids, headings.gems.name);
     fillToTarget(
       gemPicks,
       [...ranked]
         .filter((r) => r.game.hiddenGemScore >= 0.25)
         .sort((a, b) => b.game.hiddenGemScore - a.game.hiddenGemScore),
-      "Overlooked Gems"
+      headings.gems.name
     );
 
     const shelves: DiscoverResponse["shelves"] = [];
 
     if (bestPicks.length > 0) {
       shelves.push({
-        name: "Best Match For Your Profile",
-        subtitle: "Selected for quality, taste alignment, and verified craft",
+        name: headings.primary.name,
+        subtitle: headings.primary.subtitle,
         picks: bestPicks,
       });
     }
     if (gemPicks.length > 0) {
       shelves.push({
-        name: "Overlooked Gems",
-        subtitle: "Acclaimed titles with strong craft relative to mindshare",
+        name: headings.gems.name,
+        subtitle: headings.gems.subtitle,
         picks: gemPicks,
       });
     }
@@ -215,12 +217,12 @@ export async function curateWithDeepSeek(params: {
     const valueRemaining = ranked
       .filter((r) => !seenIds.has(r.game.id))
       .slice(0, targetPerShelf)
-      .map((r) => toCuratedPick(r, "Strong Alternatives & Value", modeHighlight));
+      .map((r) => toCuratedPick(r, headings.alternatives.name, modeHighlight));
 
     if (valueRemaining.length > 0) {
       shelves.push({
-        name: "Strong Alternatives & Value",
-        subtitle: "Diverse picks balancing demo availability, playtime, and USD price",
+        name: headings.alternatives.name,
+        subtitle: headings.alternatives.subtitle,
         picks: valueRemaining,
       });
     }
@@ -238,7 +240,7 @@ export async function curateWithDeepSeek(params: {
   } catch (err) {
     console.warn("[Selector] Falling back to deterministic math shelves:", err);
     return {
-      shelves: buildFallbackShelves(ranked, filters),
+      shelves: buildFallbackShelves(ranked, filters, library),
       usedDeepSeek: false,
       modelUsed: "deterministic-math-only",
       promptTokensApprox: 0,

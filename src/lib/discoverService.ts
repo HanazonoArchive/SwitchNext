@@ -112,7 +112,7 @@ export async function executeDiscoverRequest(
     const curated = shouldCurateShelves
       ? rawParams.skipAiShelves
         ? {
-            shelves: buildFallbackShelves(retrieval.topForAi, filters),
+            shelves: buildFallbackShelves(retrieval.topForAi, filters, library),
             usedDeepSeek: false,
             modelUsed: "deterministic-prewarm",
             promptTokensApprox: 0,
@@ -160,7 +160,11 @@ export async function executeDiscoverRequest(
         shelfIds = preloadedShelfIds.shelfIds;
         shelfCanonicals = preloadedShelfIds.shelfCanonicals;
       } else if (!retrieval.isColdSqlSlice) {
-        const fallbackShelves = buildFallbackShelves(retrieval.topForAi, filters);
+        const fallbackShelves = buildFallbackShelves(
+          retrieval.topForAi,
+          filters,
+          library
+        );
         shelfIds = Array.from(
           new Set(fallbackShelves.flatMap((s) => s.picks.map((p) => p.game.id)))
         );

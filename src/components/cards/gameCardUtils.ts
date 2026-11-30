@@ -12,6 +12,8 @@ export interface CardViewModel {
   yearLabel: string;
   isJpImport: boolean;
   signalText: string;
+  tasteMatchBadge: string | null;
+  tasteTags: string[];
   personalizedFitNote: string | null;
   caveatText: string | null;
   detailedDesc: string | null;
@@ -73,11 +75,20 @@ export function buildCardViewModel(params: {
   pulledBy?: string;
   fitSummary?: string;
   caveat?: string;
+  isPersonalized?: boolean;
   countryCode: string;
   fxRates: Record<string, number>;
 }): CardViewModel {
-  const { game, scores, pulledBy, fitSummary, caveat, countryCode, fxRates } =
-    params;
+  const {
+    game,
+    scores,
+    pulledBy,
+    fitSummary,
+    caveat,
+    isPersonalized = false,
+    countryCode,
+    fxRates,
+  } = params;
 
   const price = formatPriceBadge(game, countryCode, fxRates);
   const ratingDisplay = Math.round(game.effectiveQualityScore);
@@ -146,6 +157,20 @@ export function buildCardViewModel(params: {
     ...game.mechanicsTags,
   ]).slice(0, 6);
 
+  const fitPct = Math.round(scores.tasteMatch);
+  const tasteTags = isPersonalized
+    ? sanitizeEnglishTags(scores.matchedTags).slice(0, 2)
+    : [];
+  const tasteMatchBadge = !isPersonalized
+    ? null
+    : scores.matchedPulledBy.length > 0 && fitPct >= 30
+      ? `${fitPct}% · Like ${scores.matchedPulledBy[0]}`
+      : tasteTags.length > 0 && fitPct >= 30
+        ? `${fitPct}% · ${tasteTags[0]}`
+        : fitPct >= 52
+          ? `${fitPct}% Match`
+          : null;
+
   return {
     priceLabel: price.label,
     isSale: price.isSale,
@@ -155,6 +180,8 @@ export function buildCardViewModel(params: {
     yearLabel,
     isJpImport,
     signalText,
+    tasteMatchBadge,
+    tasteTags,
     personalizedFitNote,
     caveatText,
     detailedDesc,

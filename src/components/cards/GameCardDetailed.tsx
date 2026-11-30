@@ -102,8 +102,13 @@ export function GameCardDetailed({
             </p>
           )}
 
-          {vm.detailedTags.length > 0 && (
+          {(vm.tasteMatchBadge || vm.detailedTags.length > 0) && (
             <div className="flex flex-wrap gap-1.5">
+              {vm.tasteMatchBadge && (
+                <span className="px-2 py-0.5 text-[10.5px] font-mono font-medium rounded bg-[#e84a43]/12 text-[#f08b86] border border-[#e84a43]/30">
+                  {vm.tasteMatchBadge}
+                </span>
+              )}
               {vm.detailedTags.slice(0, 5).map((tag) => (
                 <span
                   key={tag}

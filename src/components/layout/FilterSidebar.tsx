@@ -1,7 +1,11 @@
 "use client";
 
-import type { RefObject } from "react";
-import { DEFAULT_GENRES } from "@/lib/storage/catalogConstants";
+import { useState, type RefObject } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import {
+  DEFAULT_FILTERS,
+  DEFAULT_GENRES,
+} from "@/lib/storage/catalogConstants";
 import type { ConsoleTarget, DiscoverFilters } from "@/lib/types";
 import { StyledMultiGenreSelect } from "../controls/MultiGenreSelect";
 import { StyledCheckbox } from "../controls/StyledCheckbox";
@@ -24,6 +28,19 @@ export function FilterSidebar({
   onUpdateFilters: (updater: (prev: DiscoverFilters) => DiscoverFilters) => void;
   onResetAll: () => void;
 }) {
+  const [advancedOpen, setAdvancedOpen] = useState(true);
+
+  const activeAdvancedCount = [
+    filters.hideSlop !== DEFAULT_FILTERS.hideSlop,
+    filters.originFilter !== DEFAULT_FILTERS.originFilter,
+    filters.scaleFilter !== DEFAULT_FILTERS.scaleFilter,
+    filters.formatFilter !== DEFAULT_FILTERS.formatFilter,
+    filters.requireDemo !== DEFAULT_FILTERS.requireDemo,
+    filters.hideCloud !== DEFAULT_FILTERS.hideCloud,
+    filters.excludeSameFranchise !== DEFAULT_FILTERS.excludeSameFranchise,
+    filters.coopOnly !== DEFAULT_FILTERS.coopOnly,
+  ].filter(Boolean).length;
+
   return (
     <div
       ref={sidebarWrapRef}
@@ -89,53 +106,6 @@ export function FilterSidebar({
 
           <div className="space-y-2.5">
             <div className="text-[11px] font-mono uppercase tracking-wider text-[#68707d]">
-              Quality
-            </div>
-            <StyledCheckbox
-              label="Hide AI games"
-              checked={filters.hideSlop}
-              onChange={(v) => onUpdateFilters((f) => ({ ...f, hideSlop: v }))}
-            />
-            <StyledSelect
-              label="Release Type"
-              value={filters.originFilter}
-              onChange={(v) =>
-                onUpdateFilters((f) => ({
-                  ...f,
-                  originFilter: v as DiscoverFilters["originFilter"],
-                }))
-              }
-              options={[
-                { value: "modern_and_remasters", label: "Modern & Remasters" },
-                { value: "originals_only", label: "Switch Originals Only" },
-                { value: "remasters_only", label: "Ports & Remasters Only" },
-                { value: "retro_only", label: "Retro & Classic Reissues" },
-                { value: "all", label: "All Releases (Include Retro)" },
-              ]}
-            />
-            <StyledSelect
-              label="Production Scale"
-              value={filters.scaleFilter}
-              onChange={(v) =>
-                onUpdateFilters((f) => ({
-                  ...f,
-                  scaleFilter: v as DiscoverFilters["scaleFilter"],
-                }))
-              }
-              options={[
-                { value: "any", label: "Any Scale (AAA + Indie)" },
-                { value: "aaa_only", label: "AAA Blockbusters Only" },
-                { value: "aa_only", label: "AA / Mid-Tier Studios" },
-                { value: "aaa_aa", label: "AAA & AA Combined" },
-                { value: "indie_gems", label: "Indie Craft Only" },
-              ]}
-            />
-          </div>
-
-          <hr className="border-[#252a34]" />
-
-          <div className="space-y-2.5">
-            <div className="text-[11px] font-mono uppercase tracking-wider text-[#68707d]">
               Region & Language
             </div>
             <StyledSelect
@@ -161,55 +131,6 @@ export function FilterSidebar({
               onChange={(v) =>
                 onUpdateFilters((f) => ({ ...f, requireEnglish: v }))
               }
-            />
-          </div>
-
-          <hr className="border-[#252a34]" />
-
-          <div className="space-y-2.5">
-            <div className="text-[11px] font-mono uppercase tracking-wider text-[#68707d]">
-              Buy-Smart Filters
-            </div>
-            <StyledSelect
-              value={filters.formatFilter}
-              onChange={(v) =>
-                onUpdateFilters((f) => ({
-                  ...f,
-                  formatFilter: v as DiscoverFilters["formatFilter"],
-                }))
-              }
-              options={[
-                { value: "any", label: "Any Format" },
-                { value: "physical", label: "Has Physical Cartridge" },
-                { value: "physical_only", label: "Physical Cartridge Only" },
-                { value: "digital", label: "Active Digital eShop" },
-                { value: "nso", label: "Nintendo Switch Online" },
-                { value: "delisted", label: "Delisted / Unavailable" },
-              ]}
-            />
-            <StyledCheckbox
-              label="Has Free Demo"
-              checked={filters.requireDemo}
-              onChange={(v) =>
-                onUpdateFilters((f) => ({ ...f, requireDemo: v }))
-              }
-            />
-            <StyledCheckbox
-              label="Hide Cloud Versions"
-              checked={filters.hideCloud}
-              onChange={(v) => onUpdateFilters((f) => ({ ...f, hideCloud: v }))}
-            />
-            <StyledCheckbox
-              label="Exclude Owned Series"
-              checked={filters.excludeSameFranchise}
-              onChange={(v) =>
-                onUpdateFilters((f) => ({ ...f, excludeSameFranchise: v }))
-              }
-            />
-            <StyledCheckbox
-              label="Co-op / Multiplayer"
-              checked={filters.coopOnly}
-              onChange={(v) => onUpdateFilters((f) => ({ ...f, coopOnly: v }))}
             />
           </div>
 
@@ -257,6 +178,152 @@ export function FilterSidebar({
               placeholder="Any"
               onChange={(v) => onUpdateFilters((f) => ({ ...f, minScore: v }))}
             />
+          </div>
+
+          <hr className="border-[#252a34]" />
+
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={() => setAdvancedOpen((prev) => !prev)}
+              aria-expanded={advancedOpen}
+              className="w-full flex items-center justify-between gap-2 py-1 text-[11px] font-mono uppercase tracking-wider text-[#8e96a4] hover:text-[#edeff2] transition-colors"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                Advanced Filter
+                {activeAdvancedCount > 0 && (
+                  <span className="text-[#9ba3b0] tabular-nums">
+                    {activeAdvancedCount}
+                  </span>
+                )}
+              </span>
+              {advancedOpen ? (
+                <ChevronDown className="w-3.5 h-3.5 text-[#68707d]" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5 text-[#68707d]" />
+              )}
+            </button>
+
+            {advancedOpen && (
+              <div className="space-y-3 pt-1">
+                <div className="space-y-2.5">
+                  <div className="text-[10.5px] font-mono uppercase tracking-wider text-[#68707d]">
+                    Release & Quality
+                  </div>
+                  <StyledCheckbox
+                    label="Hide AI games"
+                    checked={filters.hideSlop}
+                    onChange={(v) =>
+                      onUpdateFilters((f) => ({ ...f, hideSlop: v }))
+                    }
+                  />
+                  <StyledSelect
+                    label="Release Type"
+                    value={filters.originFilter}
+                    onChange={(v) =>
+                      onUpdateFilters((f) => ({
+                        ...f,
+                        originFilter: v as DiscoverFilters["originFilter"],
+                      }))
+                    }
+                    options={[
+                      {
+                        value: "modern_and_remasters",
+                        label: "Modern & Remasters",
+                      },
+                      {
+                        value: "originals_only",
+                        label: "Switch Originals Only",
+                      },
+                      {
+                        value: "remasters_only",
+                        label: "Ports & Remasters Only",
+                      },
+                      {
+                        value: "retro_only",
+                        label: "Retro & Classic Reissues",
+                      },
+                      { value: "all", label: "All Releases (Include Retro)" },
+                    ]}
+                  />
+                  <StyledSelect
+                    label="Production Scale"
+                    value={filters.scaleFilter}
+                    onChange={(v) =>
+                      onUpdateFilters((f) => ({
+                        ...f,
+                        scaleFilter: v as DiscoverFilters["scaleFilter"],
+                      }))
+                    }
+                    options={[
+                      { value: "any", label: "Any Scale (AAA + Indie)" },
+                      { value: "aaa_only", label: "AAA Blockbusters Only" },
+                      { value: "aa_only", label: "AA / Mid-Tier Studios" },
+                      { value: "aaa_aa", label: "AAA & AA Combined" },
+                      { value: "indie_gems", label: "Indie Craft Only" },
+                    ]}
+                  />
+                </div>
+
+                <div className="space-y-2.5 pt-2 border-t border-[#252a34]/70">
+                  <div className="text-[10.5px] font-mono uppercase tracking-wider text-[#68707d]">
+                    Format & Library Rules
+                  </div>
+                  <StyledSelect
+                    value={filters.formatFilter}
+                    onChange={(v) =>
+                      onUpdateFilters((f) => ({
+                        ...f,
+                        formatFilter: v as DiscoverFilters["formatFilter"],
+                      }))
+                    }
+                    options={[
+                      { value: "any", label: "Any Format" },
+                      { value: "physical", label: "Has Physical Cartridge" },
+                      {
+                        value: "physical_only",
+                        label: "Physical Cartridge Only",
+                      },
+                      { value: "digital", label: "Active Digital eShop" },
+                      { value: "nso", label: "Nintendo Switch Online" },
+                      { value: "delisted", label: "Delisted / Unavailable" },
+                    ]}
+                  />
+                  <StyledCheckbox
+                    label="Has Free Demo"
+                    checked={filters.requireDemo}
+                    onChange={(v) =>
+                      onUpdateFilters((f) => ({ ...f, requireDemo: v }))
+                    }
+                  />
+                  <StyledCheckbox
+                    label="Hide Cloud Versions"
+                    checked={filters.hideCloud}
+                    onChange={(v) =>
+                      onUpdateFilters((f) => ({ ...f, hideCloud: v }))
+                    }
+                  />
+                  <StyledCheckbox
+                    label="Exclude Owned Series"
+                    checked={filters.excludeSameFranchise}
+                    onChange={(v) =>
+                      onUpdateFilters((f) => ({
+                        ...f,
+                        excludeSameFranchise: v,
+                      }))
+                    }
+                  />
+                  <StyledCheckbox
+                    label="Co-op / Multiplayer"
+                    checked={filters.coopOnly}
+                    onChange={(v) =>
+                      onUpdateFilters((f) => ({ ...f, coopOnly: v }))
+                    }
+                  />
+                </div>
+              </div>
+            )}
+
             <button
               type="button"
               onClick={onResetAll}

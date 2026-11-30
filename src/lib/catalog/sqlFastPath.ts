@@ -426,9 +426,106 @@ function buildDiscoverSqlWhere(
   return and(...conditions)!;
 }
 
+function buildSqlTasteBoostExpression(
+  libraryRows: CatalogGameRow[],
+  library: LibraryEntry[],
+  filters: DiscoverFilters,
+  desiredTags?: string[]
+): SQL | null {
+  const rowById = new Map(libraryRows.map((r) => [r.id, r]));
+  const rowByCanon = new Map(libraryRows.map((r) => [r.canonicalGameId, r]));
+
+  const lovedIgdbIds = new Set<number>();
+  const lovedSimilarIgdbIds = new Set<number>();
+  const lovedTags = new Set<string>();
+  const ownedTags = new Set<string>();
+  const dislikedRawTags = new Set<string>();
+
+  for (const entry of library) {
+    const row = rowById.get(entry.gameId) ?? rowByCanon.get(entry.canonicalGameId);
+    if (!row) continue;
+
+    const tags = [...row.mechanicsTags, ...row.genres]
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean);
+
+    if (entry.status === "loved") {
+      if (row.igdbId && Number.isSafeInteger(row.igdbId) && row.igdbId > 0 && row.igdbId <= PG_INT32_MAX) {
+        lovedIgdbIds.add(row.igdbId);
+      }
+      for (const sid of row.similarIgdbIds) {
+        if (Number.isSafeInteger(sid) && sid > 0 && sid <= PG_INT32_MAX) {
+          lovedSimilarIgdbIds.add(sid);
+        }
+      }
+      for (const t of tags) lovedTags.add(t);
+    } else if (entry.status === "owned") {
+      for (const t of tags) ownedTags.add(t);
+    } else if (entry.status === "disliked") {
+      for (const t of row.mechanicsTags) {
+        const lower = t.trim().toLowerCase();
+        if (lower) dislikedRawTags.add(lower);
+      }
+    }
+  }
+
+  const prefTags = Array.from(lovedTags.size > 0 ? lovedTags : ownedTags).slice(0, 24);
+  const prefTagSet = new Set(prefTags);
+  const vibeTags = Array.from(
+    new Set(
+      [...(filters.starterVibes ?? []), ...(desiredTags ?? [])]
+        .map((t) => t.trim().toLowerCase())
+        .filter(Boolean)
+    )
+  ).slice(0, 12);
+  for (const vt of vibeTags) prefTagSet.add(vt);
+
+  const dislikedTags = Array.from(dislikedRawTags)
+    .filter((t) => !prefTagSet.has(t))
+    .slice(0, 16);
+  const lovedIds = Array.from(lovedIgdbIds).slice(0, 40);
+  const lovedSimilar = Array.from(lovedSimilarIgdbIds).slice(0, 80);
+
+  const toIntArr = (arr: number[]) =>
+    sql`ARRAY[${sql.join(arr.map((n) => sql`${Math.trunc(n)}`), sql`, `)}]::int[]`;
+  const toTextArr = (arr: string[]) =>
+    sql`ARRAY[${sql.join(arr.map((s) => sql`${s}`), sql`, `)}]::text[]`;
+
+  const terms: SQL[] = [];
+  if (lovedSimilar.length > 0) {
+    terms.push(
+      sql`(CASE WHEN ${games.igdbId} = ANY(${toIntArr(lovedSimilar)}) THEN 24.0 ELSE 0 END)`
+    );
+  }
+  if (lovedIds.length > 0) {
+    terms.push(
+      sql`(CASE WHEN ${games.similarIgdbIds} && ${toIntArr(lovedIds)} THEN 18.0 ELSE 0 END)`
+    );
+  }
+  if (prefTags.length > 0) {
+    terms.push(
+      sql`((SELECT LEAST(4, count(*))::real FROM unnest(${games.mechanicsTags} || ${games.genres}) AS _pt WHERE lower(_pt) = ANY(${toTextArr(prefTags)})) * 7.5)`
+    );
+  }
+  if (vibeTags.length > 0) {
+    terms.push(
+      sql`((SELECT LEAST(3, count(*))::real FROM unnest(${games.mechanicsTags} || ${games.genres} || ${games.keywords}) AS _vt WHERE lower(_vt) = ANY(${toTextArr(vibeTags)})) * 12.0)`
+    );
+  }
+  if (dislikedTags.length > 0) {
+    terms.push(
+      sql`(CASE WHEN EXISTS (SELECT 1 FROM unnest(${games.mechanicsTags}) AS _dt WHERE lower(_dt) = ANY(${toTextArr(dislikedTags)})) THEN -12.0 ELSE 0 END)`
+    );
+  }
+
+  if (terms.length === 0) return null;
+  return sql`(${sql.join(terms, sql` + `)})`;
+}
+
 function buildDiscoverSqlOrderBy(
   filters: DiscoverFilters,
-  sortBy: SortOrder
+  sortBy: SortOrder,
+  tasteBoostSql: SQL | null = null
 ): SQL[] {
   if (sortBy === "top_rated") {
     return [desc(games.effectiveQualityScore), asc(games.id)];
@@ -454,31 +551,37 @@ function buildDiscoverSqlOrderBy(
   if (sortBy === "newest" || filters.mode === "new_releases") {
     return [
       sql`COALESCE(${games.switchReleaseYear}, ${games.firstReleaseYear}, 0) DESC`,
-      desc(games.effectiveQualityScore),
+      tasteBoostSql
+        ? sql`(${games.effectiveQualityScore} * 0.5 + ${tasteBoostSql}) DESC`
+        : desc(games.effectiveQualityScore),
     ];
   }
   if (filters.mode === "hidden_gems") {
+    const tasteTerm = tasteBoostSql ? sql` + (${tasteBoostSql} * 0.8)` : sql``;
     return [
-      sql`(${games.effectiveQualityScore} * 0.35 + ((${games.hiddenGemScore} + 1.5) / 4.0) * 45.0 + (CASE WHEN ${games.isDiscountSpam} THEN 0 ELSE ${games.bestDiscountPct}::real * 0.05 END) + CASE WHEN ${games.hasDemo} THEN 1.5 ELSE 0 END) DESC`,
+      sql`(${games.effectiveQualityScore} * 0.35 + ((${games.hiddenGemScore} + 1.5) / 4.0) * 45.0 + (CASE WHEN ${games.isDiscountSpam} THEN 0 ELSE ${games.bestDiscountPct}::real * 0.05 END) + CASE WHEN ${games.hasDemo} THEN 1.5 ELSE 0 END${tasteTerm}) DESC`,
       desc(games.hiddenGemScore),
       desc(games.effectiveQualityScore),
     ];
   }
   if (filters.mode === "on_sale") {
+    const tasteTerm = tasteBoostSql ? sql` + (${tasteBoostSql} * 0.7)` : sql``;
     return [
-      sql`(${games.effectiveQualityScore} * 0.35 + ((${games.hiddenGemScore} + 1.5) / 4.0) * 15.0 + (CASE WHEN ${games.isDiscountSpam} THEN 0 ELSE ${games.bestDiscountPct}::real * 0.20 END) + CASE WHEN ${games.hasDemo} THEN 6.0 ELSE 0 END) DESC`,
+      sql`(${games.effectiveQualityScore} * 0.35 + ((${games.hiddenGemScore} + 1.5) / 4.0) * 15.0 + (CASE WHEN ${games.isDiscountSpam} THEN 0 ELSE ${games.bestDiscountPct}::real * 0.20 END) + CASE WHEN ${games.hasDemo} THEN 6.0 ELSE 0 END${tasteTerm}) DESC`,
       desc(games.bestDiscountPct),
       desc(games.effectiveQualityScore),
     ];
   }
   if (filters.mode === "top_rated") {
+    const tasteTerm = tasteBoostSql ? sql` + (${tasteBoostSql} * 0.7)` : sql``;
     return [
-      sql`(${games.effectiveQualityScore} * 0.72 + ((${games.hiddenGemScore} + 1.5) / 4.0) * 12.0 + (CASE WHEN ${games.isDiscountSpam} THEN 0 ELSE ${games.bestDiscountPct}::real * 0.04 END) + CASE WHEN ${games.hasDemo} THEN 1.2 ELSE 0 END - CASE WHEN ${games.isCloudVersion} THEN 20 ELSE 0 END) DESC`,
+      sql`(${games.effectiveQualityScore} * 0.72 + ((${games.hiddenGemScore} + 1.5) / 4.0) * 12.0 + (CASE WHEN ${games.isDiscountSpam} THEN 0 ELSE ${games.bestDiscountPct}::real * 0.04 END) + CASE WHEN ${games.hasDemo} THEN 1.2 ELSE 0 END - CASE WHEN ${games.isCloudVersion} THEN 20 ELSE 0 END${tasteTerm}) DESC`,
       desc(games.effectiveQualityScore),
     ];
   }
+  const tasteTerm = tasteBoostSql ? sql` + ${tasteBoostSql}` : sql``;
   return [
-    sql`(${games.effectiveQualityScore} * 0.52 + ((${games.hiddenGemScore} + 1.5) / 4.0) * 23.0 + (CASE WHEN ${games.isDiscountSpam} THEN 0 ELSE ${games.bestDiscountPct}::real * 0.075 END) + (CASE WHEN ${games.hltbMainH} IS NOT NULL AND COALESCE(${games.lowestSaleUsdEquiv}, ${games.lowestPriceUsdEquiv}, 40) > 0 THEN LEAST(1.0, LEAST(${games.hltbMainH}, 50.0) / GREATEST(COALESCE(${games.lowestSaleUsdEquiv}, ${games.lowestPriceUsdEquiv}, 40.0), 5.0) / 2.5) * 5.25 ELSE 1.575 END) + CASE WHEN ${games.hasDemo} THEN 2.25 ELSE 0 END - CASE WHEN ${games.isCloudVersion} THEN 22.75 ELSE 0 END) DESC`,
+    sql`(${games.effectiveQualityScore} * 0.52 + ((${games.hiddenGemScore} + 1.5) / 4.0) * 23.0 + (CASE WHEN ${games.isDiscountSpam} THEN 0 ELSE ${games.bestDiscountPct}::real * 0.075 END) + (CASE WHEN ${games.hltbMainH} IS NOT NULL AND COALESCE(${games.lowestSaleUsdEquiv}, ${games.lowestPriceUsdEquiv}, 40) > 0 THEN LEAST(1.0, LEAST(${games.hltbMainH}, 50.0) / GREATEST(COALESCE(${games.lowestSaleUsdEquiv}, ${games.lowestPriceUsdEquiv}, 40.0), 5.0) / 2.5) * 5.25 ELSE 1.575 END) + CASE WHEN ${games.hasDemo} THEN 2.25 ELSE 0 END - CASE WHEN ${games.isCloudVersion} THEN 22.75 ELSE 0 END${tasteTerm}) DESC`,
     asc(games.id),
   ];
 }
@@ -798,7 +901,19 @@ export async function retrieveColdCandidatesFromSql(params: {
     params.excludeCanonicalIds,
     excludeFranchiseIds
   );
-  const orderBy = buildDiscoverSqlOrderBy(params.filters, params.sortBy);
+  const tasteBoostSql = !params.directSearchQuery
+    ? buildSqlTasteBoostExpression(
+        libraryRows,
+        params.library,
+        params.filters,
+        params.desiredTags
+      )
+    : null;
+  const orderBy = buildDiscoverSqlOrderBy(
+    params.filters,
+    params.sortBy,
+    tasteBoostSql
+  );
 
   const excludeBaseTitleKeys =
     !params.directSearchQuery && params.library.length > 0
