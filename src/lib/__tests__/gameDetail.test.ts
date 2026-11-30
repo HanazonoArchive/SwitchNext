@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildLibraryVerdict,
   computeCollapsedDlcCount,
   formatTrackRecordHint,
 } from "@/components/dossier/dossierFormatters";
 import { matchesDlcBaseTitle, normalizeGameTitle } from "@/lib/eshop/dlcLookup";
+import type { ScoreBreakdown } from "@/lib/types";
 
 describe("matchesDlcBaseTitle", () => {
   const celeste = normalizeGameTitle("Celeste");
@@ -86,5 +88,69 @@ describe("computeCollapsedDlcCount", () => {
         targetHeight: 200,
       })
     ).toBeNull();
+  });
+});
+
+describe("buildLibraryVerdict", () => {
+  const baseScores: ScoreBreakdown = {
+    composite: 84,
+    quality: 87,
+    tasteMatch: 75,
+    graphMatch: 60,
+    hiddenGem: 50,
+    dealValue: 40,
+    craftLegitimacy: 90,
+    matchedPulledBy: ["Hollow Knight"],
+    matchedTags: ["platformer", "metroidvania"],
+  };
+
+  it("prompts empty libraries to mark Loved, Own It, or Skip games", () => {
+    const text = buildLibraryVerdict({
+      game: { effectiveQualityScore: 87, criticCount: 20, userCount: 500 },
+      scores: baseScores,
+      libraryCount: 0,
+      positiveCount: 0,
+      skippedCount: 0,
+    });
+    expect(text).toContain("your library is empty");
+  });
+
+  it("explains when a game fits strongly based on loved/owned titles", () => {
+    const text = buildLibraryVerdict({
+      game: { effectiveQualityScore: 87, criticCount: 20, userCount: 500 },
+      scores: { ...baseScores, tasteMatch: 82 },
+      libraryCount: 3,
+      positiveCount: 3,
+      skippedCount: 0,
+    });
+    expect(text).toContain("something you'll enjoy");
+    expect(text).toContain("Hollow Knight");
+    expect(text).toContain("82% match");
+  });
+
+  it("explains when a game sits outside the user's library taste or resembles skipped games", () => {
+    const text = buildLibraryVerdict({
+      game: { effectiveQualityScore: 76, criticCount: 12, userCount: 150 },
+      scores: { ...baseScores, tasteMatch: 18, matchedPulledBy: [], matchedTags: [] },
+      libraryCount: 4,
+      positiveCount: 2,
+      skippedCount: 2,
+      dislikedMatchTitles: ["Random Arena Shooter"],
+    });
+    expect(text).toContain("Outside your taste based on your library");
+    expect(text).toContain("Random Arena Shooter");
+  });
+
+  it("reflects existing library status immediately when already Loved, Owned, or Skipped", () => {
+    expect(
+      buildLibraryVerdict({
+        game: { effectiveQualityScore: 87, criticCount: 20, userCount: 500 },
+        scores: baseScores,
+        libraryCount: 1,
+        positiveCount: 0,
+        skippedCount: 0,
+        libraryStatus: "loved",
+      })
+    ).toContain("In your library as Loved");
   });
 });

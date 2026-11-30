@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { LiveOfferUpdate } from "@/app/api/prices/route";
 import { HAS_JAPANESE_REGEX } from "@/components/dossier/dossierFormatters";
-import type { DlcItem, EshopOffer, GameRecord } from "@/lib/types";
+import type { PersonalizedGameFitResult } from "@/lib/catalog/gameLookup";
+import type { DlcItem, EshopOffer, GameRecord, LibraryEntry } from "@/lib/types";
 
 /**
  * Shared client data loader for Decision Dossier views (`/game/[slug]` and drawer):
@@ -211,4 +212,65 @@ export function useGameDossierData(
     liveOffersByGameId,
     handleToggleTranslate,
   };
+}
+
+/**
+ * Computes real personalized Taste Match & skipped-game overlap for a single dossier game
+ * against the user's browser `My Library` entries.
+ */
+export function usePersonalizedGameFit(
+  gameId: number,
+  library: LibraryEntry[],
+  isMounted: boolean
+) {
+  const [fitState, setFitState] = useState<{
+    key: string;
+    result: PersonalizedGameFitResult | null;
+  }>({ key: "", result: null });
+
+  const libraryKey =
+    isMounted && library.length > 0
+      ? `${gameId}:${[...library]
+          .map((e) => `${e.gameId}:${e.status}`)
+          .sort()
+          .join(",")}`
+      : "";
+
+  useEffect(() => {
+    if (!libraryKey) return;
+    let cancelled = false;
+    const controller = new AbortController();
+
+    fetch("/api/games/fit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ gameId, library }),
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Failed to compute personalized fit");
+        return (await res.json()) as PersonalizedGameFitResult;
+      })
+      .then((result) => {
+        if (!cancelled) {
+          setFitState({ key: libraryKey, result });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFitState({ key: libraryKey, result: null });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [gameId, library, libraryKey]);
+
+  const isLoadingFit = Boolean(libraryKey) && fitState.key !== libraryKey;
+  const fitResult =
+    libraryKey && fitState.key === libraryKey ? fitState.result : null;
+
+  return { fitResult, isLoadingFit };
 }

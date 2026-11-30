@@ -41,6 +41,15 @@ const CleanTitleSchema = z
     message: "Game title must not be empty",
   });
 
+export const LibraryEntrySchema = z
+  .object({
+    gameId: z.number().int().positive().max(10_000_000),
+    canonicalGameId: CleanCanonicalIdSchema,
+    title: CleanTitleSchema,
+    status: z.enum(["loved", "owned", "disliked"]),
+  })
+  .strict();
+
 export const DiscoverRequestSchema = z
   .object({
     filters: z
@@ -99,19 +108,7 @@ export const DiscoverRequestSchema = z
           .default("deepseek-flash"),
       })
       .strict(),
-    library: z
-      .array(
-        z
-          .object({
-            gameId: z.number().int().positive().max(10_000_000),
-            canonicalGameId: CleanCanonicalIdSchema,
-            title: CleanTitleSchema,
-            status: z.enum(["loved", "owned", "disliked"]),
-          })
-          .strict()
-      )
-      .max(300)
-      .default([]),
+    library: z.array(LibraryEntrySchema).max(300).default([]),
     sortBy: z
       .enum([
         "recommended",

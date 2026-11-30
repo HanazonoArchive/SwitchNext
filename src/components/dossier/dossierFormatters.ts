@@ -5,7 +5,7 @@ import {
   UNRATED_VISUAL_STYLE,
 } from "@/lib/ratingStyle";
 import { sanitizeEnglishTags } from "@/lib/tags";
-import type { GameRecord, ScoreBreakdown } from "@/lib/types";
+import type { GameRecord, LibraryStatus, ScoreBreakdown } from "@/lib/types";
 
 export const HAS_JAPANESE_REGEX = /[\u3040-\u30ff\u4e00-\u9faf]/;
 
@@ -276,4 +276,108 @@ export function computeCollapsedDlcCount(params: {
   }
 
   return Math.max(1, Math.min(fitCount, rowHeights.length - 1));
+}
+
+export interface LibraryVerdictParams {
+  game: Pick<GameRecord, "effectiveQualityScore" | "criticCount" | "userCount">;
+  scores: ScoreBreakdown;
+  libraryCount: number;
+  positiveCount: number;
+  skippedCount: number;
+  libraryStatus?: LibraryStatus;
+  dislikedMatchTitles?: string[];
+  isLoadingFit?: boolean;
+}
+
+/**
+ * Generates a deterministic library-aware verdict explaining whether a game
+ * fits the player's Loved/Owned library, resembles skipped games, or needs
+ * library entries first.
+ */
+export function buildLibraryVerdict(params: LibraryVerdictParams): string {
+  const {
+    game,
+    scores,
+    libraryCount,
+    positiveCount,
+    skippedCount,
+    libraryStatus,
+    dislikedMatchTitles = [],
+    isLoadingFit = false,
+  } = params;
+
+  if (libraryStatus === "loved") {
+    return "In your library as Loved — SwitchNext uses titles like this to shape your For You picks.";
+  }
+  if (libraryStatus === "owned") {
+    return "In your library as Owned — already excluded from your buy-next recommendations.";
+  }
+  if (libraryStatus === "disliked") {
+    return "Marked as Skip in your library — hidden from your recommendations and used to filter out similar games.";
+  }
+
+  const unrated = isUnratedGame(game);
+  const quality = Math.round(game.effectiveQualityScore);
+
+  if (libraryCount === 0) {
+    return !unrated && quality >= 80
+      ? `Well reviewed (${quality}/100), though your library is empty. Mark games Loved, Own It, or Skip to see if this fits your taste.`
+      : "Your library is empty — mark a few games as Loved, Own It, or Skip in My Library to get a personalized taste verdict here.";
+  }
+
+  if (isLoadingFit) {
+    return "Checking how well this game matches your library...";
+  }
+
+  if (positiveCount === 0 && skippedCount > 0) {
+    if (dislikedMatchTitles.length > 0) {
+      return `Shares traits with ${dislikedMatchTitles.slice(0, 2).join(" and ")}, which you skipped — likely outside what you want to play.`;
+    }
+    return "No strong overlap with the games you skipped, though marking Loved or Owned titles will unlock full taste matching.";
+  }
+
+  const pct = Math.round(scores.tasteMatch);
+  const anchors = scores.matchedPulledBy.slice(0, 2);
+  const traits = sanitizeEnglishTags(scores.matchedTags)
+    .slice(0, 3)
+    .map(formatTag);
+
+  if (pct >= 60) {
+    const anchorClause =
+      anchors.length > 0
+        ? `pairs closely with ${anchors.join(" and ")}`
+        : "lines up closely with your library";
+    const traitClause =
+      traits.length > 0 ? ` across ${traits.join(", ")}` : "";
+
+    if (!unrated && quality >= 80) {
+      return `Based on your library, this looks like something you'll enjoy (${pct}% match) — ${anchorClause}${traitClause}, backed by strong reviews.`;
+    }
+    if (!unrated && quality < 70) {
+      return `Fits your taste based on your library (${pct}% match — ${anchorClause}${traitClause}), though review consensus is mixed (${quality}/100).`;
+    }
+    return `Based on your library, this looks like something you'll like (${pct}% match) — ${anchorClause}${traitClause}.`;
+  }
+
+  if (pct >= 35) {
+    if (dislikedMatchTitles.length > 0) {
+      return `Partial overlap with your library (${pct}% match), though it also shares traits with ${dislikedMatchTitles[0]} which you skipped.`;
+    }
+    if (anchors.length > 0 || traits.length > 0) {
+      const via =
+        anchors.length > 0
+          ? `some similarity to ${anchors[0]}`
+          : `shared ${traits.slice(0, 2).join(" & ")} elements`;
+      return `Moderate fit based on your library (${pct}% match) via ${via} — worth a look if that style appeals, though not a dead-on match.`;
+    }
+    return `Moderate match for your library (${pct}% match) — sits slightly outside your core favorites.`;
+  }
+
+  if (dislikedMatchTitles.length > 0) {
+    return `Outside your taste based on your library (${pct}% match) and close to ${dislikedMatchTitles.slice(0, 2).join(" and ")}, which you marked Skip — likely not for you.`;
+  }
+  if (!unrated && quality >= 85) {
+    return `Outside your usual taste based on your library (${pct}% match) — worth trying only if you want something different (${quality}/100 overall).`;
+  }
+  return `Outside your taste based on your library (${pct}% match) — shares little with the games you Loved or Own.`;
 }

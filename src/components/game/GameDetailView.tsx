@@ -14,12 +14,15 @@ import {
 import { DossierSummaryAndTags } from "@/components/dossier/DossierSummaryAndTags";
 import {
   buildDossierMetadata,
+  buildLibraryVerdict,
   HAS_JAPANESE_REGEX,
-  isHookRedundantWithDescription,
 } from "@/components/dossier/dossierFormatters";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { useFxRates } from "@/hooks/useFxRates";
-import { useGameDossierData } from "@/hooks/useGameDossierData";
+import {
+  useGameDossierData,
+  usePersonalizedGameFit,
+} from "@/hooks/useGameDossierData";
 import { useUserStores } from "@/hooks/useUserStores";
 import type { FxRatesResponse } from "@/lib/fxService";
 import { buildGameUrl } from "@/lib/navigation/browseParams";
@@ -39,6 +42,7 @@ export function GameDetailView({
   const router = useRouter();
   const scoreCardInnerRef = useRef<HTMLDivElement | null>(null);
   const {
+    isMounted,
     library,
     prefs,
     lovedCount,
@@ -48,34 +52,45 @@ export function GameDetailView({
   } = useUserStores();
   const fxRates = useFxRates(initialFxRates);
 
-  const meta = buildDossierMetadata(game, scores);
-  const rawVerdictSource = isHookRedundantWithDescription(
-    game.oneLineHook,
-    meta.descriptionParagraph
-  )
-    ? null
-    : game.oneLineHook!;
+  const { fitResult, isLoadingFit } = usePersonalizedGameFit(
+    game.id,
+    library,
+    isMounted
+  );
+  const activeScores = fitResult?.scores ?? scores;
+  const meta = buildDossierMetadata(game, activeScores);
+  const currentLibraryStatus = libraryStatusMap.get(game.id);
+  const otherPositiveCount =
+    fitResult?.positiveCount ??
+    library.filter(
+      (e) =>
+        e.gameId !== game.id &&
+        (e.status === "loved" || e.status === "owned")
+    ).length;
+  const otherSkippedCount =
+    fitResult?.skippedCount ??
+    library.filter((e) => e.gameId !== game.id && e.status === "disliked")
+      .length;
+  const libraryVerdict = buildLibraryVerdict({
+    game,
+    scores: activeScores,
+    libraryCount: isMounted ? library.length : 0,
+    positiveCount: otherPositiveCount,
+    skippedCount: otherSkippedCount,
+    libraryStatus: currentLibraryStatus,
+    dislikedMatchTitles: fitResult?.dislikedMatchTitles,
+    isLoadingFit,
+  });
 
   const {
     translatedMap,
-    translatedVerdictMap,
-    verdictFailedMap,
     showOriginalMap,
     translatingGameId,
     translateErrorGameId,
     dlcCacheByGameId,
     liveOffersByGameId,
     handleToggleTranslate,
-  } = useGameDossierData(game, rawVerdictSource);
-
-  const hasJapaneseVerdict = Boolean(
-    rawVerdictSource && HAS_JAPANESE_REGEX.test(rawVerdictSource)
-  );
-  const translatedVerdict = translatedVerdictMap[game.id] ?? null;
-  const isTranslatingVerdict =
-    hasJapaneseVerdict && !translatedVerdict && !verdictFailedMap[game.id];
-  const isVerdictTranslated = Boolean(translatedVerdict);
-  const displayedVerdict = translatedVerdict ?? rawVerdictSource;
+  } = useGameDossierData(game, null);
 
   const hasJapaneseDescription = Boolean(
     meta.descriptionParagraph && HAS_JAPANESE_REGEX.test(meta.descriptionParagraph)
@@ -153,11 +168,11 @@ export function GameDetailView({
                   handleToggleTranslate(game.id, meta.descriptionParagraph)
                 }
                 allTags={meta.allTags}
-                verdictText={rawVerdictSource}
-                isEditorialVerdict={false}
-                isVerdictTranslated={isVerdictTranslated}
-                isTranslatingVerdict={isTranslatingVerdict}
-                displayedVerdict={displayedVerdict}
+                verdictText={libraryVerdict}
+                isEditorialVerdict={true}
+                isVerdictTranslated={false}
+                isTranslatingVerdict={false}
+                displayedVerdict={libraryVerdict}
                 matchedText={meta.matchedText}
                 perfText={meta.perfText}
                 distinctCaveat={meta.distinctCaveat}
@@ -167,8 +182,8 @@ export function GameDetailView({
             <div className="lg:col-span-7 lg:col-start-1 lg:row-start-2 flex flex-col">
               <DossierDetailsAndMeters
                 game={game}
-                scores={scores}
-                showTasteMatch={library.length > 0}
+                scores={activeScores}
+                showTasteMatch={isMounted && library.length > 0}
                 contentRef={scoreCardInnerRef}
               />
             </div>

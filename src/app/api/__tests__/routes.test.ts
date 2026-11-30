@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { POST as discoverPost } from "../discover/route";
 import { GET as dlcGet } from "../dlc/route";
 import { GET as fxGet } from "../fx/route";
+import { POST as gameFitPost } from "../games/fit/route";
 import { GET as gamesGet } from "../games/route";
 import { GET as pricesGet } from "../prices/route";
 import { POST as translatePost } from "../translate/route";
@@ -1218,5 +1219,45 @@ describe("API Route Integration Tests", () => {
       ...homeP2.browseResults.map((r) => r.game.id),
     ];
     expect(new Set(combinedHomeIds).size).toBe(combinedHomeIds.length);
+  });
+
+  it("POST /api/games/fit validates payloads and computes personalized taste scores + skipped matches", async () => {
+    const badRes = await gameFitPost(
+      new Request("http://localhost:3000/api/games/fit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.1.31" },
+        body: JSON.stringify({ gameId: -1, library: [] }),
+      })
+    );
+    expect(badRes.status).toBe(400);
+
+    const target = fixtureCatalog[0];
+    const partner = fixtureCatalog[1];
+    const res = await gameFitPost(
+      new Request("http://localhost:3000/api/games/fit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.1.32" },
+        body: JSON.stringify({
+          gameId: target.id,
+          library: [
+            {
+              gameId: partner.id,
+              canonicalGameId: partner.canonicalGameId,
+              title: partner.title,
+              status: "loved",
+            },
+          ],
+        }),
+      })
+    );
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as {
+      scores: { tasteMatch: number };
+      positiveCount: number;
+      skippedCount: number;
+    };
+    expect(json.positiveCount).toBe(1);
+    expect(json.skippedCount).toBe(0);
+    expect(typeof json.scores.tasteMatch).toBe("number");
   });
 });

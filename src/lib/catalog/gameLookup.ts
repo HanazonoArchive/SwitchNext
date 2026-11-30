@@ -2,17 +2,36 @@ import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db/client";
 import { games } from "@/db/schema";
 import { rankCandidatesWithMMR } from "../ranking/mmrRanker";
+import {
+  buildIdfMap,
+  cosineSimilarityMaps,
+  toTfIdfVector,
+} from "../ranking/text";
 import { DEFAULT_FILTERS } from "../storage/catalogConstants";
-import type { GameRecord, RankedGame, ScoreBreakdown } from "../types";
+import type {
+  GameRecord,
+  LibraryEntry,
+  RankedGame,
+  ScoreBreakdown,
+} from "../types";
 import { deduplicateGames, normalizeBaseTitleKey } from "./filters";
 import {
   GAME_CATALOG_PROJECTION,
+  isCatalogMemoryCacheWarm,
+  loadCatalogWithArtifacts,
   mapRawRowsToGameRecords,
   withTransientDbRetry,
   type CatalogGameRow,
 } from "./loader";
 import { hydratePublishersAndOffers } from "./sqlFastPath";
 import { buildNotStandaloneDlcCondition, PG_INT32_MAX } from "./sqlSearch";
+
+export interface PersonalizedGameFitResult {
+  scores: ScoreBreakdown;
+  dislikedMatchTitles: string[];
+  positiveCount: number;
+  skippedCount: number;
+}
 
 export interface GameDetailPayload {
   game: GameRecord;
@@ -161,5 +180,142 @@ export async function getGameDetailBySlug(
     game: primaryGame,
     scores: primaryScores,
     relatedGames: ranked.slice(1),
+  };
+}
+
+/**
+ * Scores a single game deterministically against a user's browser library
+ * (`loved` / `owned` / `disliked`), returning calibrated taste match scores
+ * and any matching skipped titles for library-aware verdict rendering.
+ */
+export async function computePersonalizedGameFit(params: {
+  gameId: number;
+  library: LibraryEntry[];
+}): Promise<PersonalizedGameFitResult | null> {
+  const { gameId, library } = params;
+  if (!Number.isSafeInteger(gameId) || gameId <= 0 || gameId > PG_INT32_MAX) {
+    return null;
+  }
+  if (!isDatabaseConfigured()) return null;
+
+  const libraryIds = Array.from(
+    new Set(
+      library
+        .map((e) => e.gameId)
+        .filter(
+          (id) => Number.isSafeInteger(id) && id > 0 && id <= PG_INT32_MAX
+        )
+    )
+  );
+
+  let primaryGame: GameRecord | undefined;
+  let catalogForIdf: GameRecord[] = [];
+  const libraryGamesMap = new Map<number, GameRecord>();
+
+  if (process.env.NODE_ENV !== "test" && isCatalogMemoryCacheWarm()) {
+    const { catalog } = await loadCatalogWithArtifacts();
+    const byId = new Map(catalog.map((g) => [g.id, g]));
+    primaryGame = byId.get(gameId);
+    if (!primaryGame) return null;
+    for (const id of libraryIds) {
+      const g = byId.get(id);
+      if (g) libraryGamesMap.set(id, g);
+    }
+    catalogForIdf = catalog;
+  } else {
+    const db = getDb();
+    const lookupIds = Array.from(new Set([gameId, ...libraryIds]));
+    const [targetAndLibRows, backdropRows] = await Promise.all([
+      withTransientDbRetry(() =>
+        db
+          .select({
+            ...GAME_CATALOG_PROJECTION,
+            summary: games.summary,
+          })
+          .from(games)
+          .where(and(inArray(games.id, lookupIds), eq(games.isStale, false)))
+      ),
+      withTransientDbRetry(() =>
+        db
+          .select(GAME_CATALOG_PROJECTION)
+          .from(games)
+          .where(and(buildNotStandaloneDlcCondition(), eq(games.isStale, false)))
+          .orderBy(desc(games.effectiveQualityScore))
+          .limit(60)
+      ),
+    ]);
+
+    const byRowId = new Map<number, CatalogGameRow>();
+    for (const row of [...targetAndLibRows, ...backdropRows]) {
+      if (!byRowId.has(row.id)) byRowId.set(row.id, row);
+    }
+    const mergedRows = Array.from(byRowId.values());
+    const { pubRows, offerRows } = await hydratePublishersAndOffers(mergedRows);
+    const records = mapRawRowsToGameRecords(mergedRows, pubRows, offerRows);
+    const recordMap = new Map(records.map((g) => [g.id, g]));
+
+    primaryGame = recordMap.get(gameId);
+    if (!primaryGame) return null;
+
+    for (const id of libraryIds) {
+      const g = recordMap.get(id);
+      if (g) libraryGamesMap.set(id, g);
+    }
+    catalogForIdf = records;
+  }
+
+  const otherLibrary = library.filter((e) => e.gameId !== gameId);
+
+  const { ranked } = rankCandidatesWithMMR({
+    catalogForIdf,
+    candidates: [primaryGame],
+    library: otherLibrary,
+    libraryGamesMap,
+    filters: DEFAULT_FILTERS,
+    preserveInputOrder: true,
+    skipMmrReorder: true,
+  });
+
+  const scores = ranked[0]?.scores;
+  if (!scores) return null;
+
+  const dislikedEntries = otherLibrary.filter((e) => e.status === "disliked");
+  const dislikedMatchTitles: string[] = [];
+  if (dislikedEntries.length > 0) {
+    const idf = buildIdfMap(catalogForIdf);
+    const primaryVec = toTfIdfVector(primaryGame, idf);
+    const matches: Array<{ title: string; sim: number }> = [];
+
+    for (const entry of dislikedEntries) {
+      const dislikedGame = libraryGamesMap.get(entry.gameId);
+      if (!dislikedGame) continue;
+      const graphSimilar =
+        (primaryGame.igdbId != null &&
+          dislikedGame.similarIgdbIds.includes(primaryGame.igdbId)) ||
+        (dislikedGame.igdbId != null &&
+          primaryGame.similarIgdbIds.includes(dislikedGame.igdbId));
+      const cosSim = cosineSimilarityMaps(
+        toTfIdfVector(dislikedGame, idf),
+        primaryVec
+      ).score;
+      const strength = graphSimilar ? Math.max(cosSim, 0.75) : cosSim;
+      if (graphSimilar || cosSim >= 0.25) {
+        matches.push({ title: dislikedGame.title, sim: strength });
+      }
+    }
+
+    matches.sort((a, b) => b.sim - a.sim);
+    for (const m of matches.slice(0, 2)) {
+      dislikedMatchTitles.push(m.title);
+    }
+  }
+
+  return {
+    scores,
+    dislikedMatchTitles,
+    positiveCount: otherLibrary.filter(
+      (e) => e.status === "loved" || e.status === "owned"
+    ).length,
+    skippedCount: dislikedEntries.length,
   };
 }
