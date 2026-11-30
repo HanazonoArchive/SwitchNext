@@ -5,6 +5,7 @@ import { POST as discoverPost } from "../discover/route";
 import { GET as dlcGet } from "../dlc/route";
 import { GET as fxGet } from "../fx/route";
 import { GET as gamesGet } from "../games/route";
+import { GET as pricesGet } from "../prices/route";
 import { POST as translatePost } from "../translate/route";
 import { discoverCache, gameEshopOffers, games, publishers } from "@/db/schema";
 import { getSeedCatalog } from "@/lib/__tests__/testCatalog";
@@ -1091,6 +1092,93 @@ describe("API Route Integration Tests", () => {
       else process.env.UPSTASH_REDIS_REST_URL = prevUrl;
       if (prevToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
       else process.env.UPSTASH_REDIS_REST_TOKEN = prevToken;
+    }
+  });
+
+  it("GET /api/prices validates parameters and returns live Nintendo eShop prices & ended sales with caching", async () => {
+    const badRes = await pricesGet(
+      new Request("http://localhost:3000/api/prices?usNsuid=invalid&extra=1")
+    );
+    expect(badRes.status).toBe(400);
+
+    await setCachedJson(
+      "fx:usd",
+      {
+        base: "USD",
+        rates: { USD: 1, GBP: 0.8, JPY: 150 },
+        updatedAt: "2026-11-30",
+        cached: false,
+        source: "live",
+      },
+      6
+    );
+
+    const mockFetch = vi.fn(async (input: unknown) => {
+      const url = String(input);
+      if (url.includes("country=US")) {
+        return new Response(
+          JSON.stringify({
+            prices: [
+              {
+                title_id: 70010000018001,
+                sales_status: "onsale",
+                regular_price: { raw_value: "24.99" },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          prices: [
+            {
+              title_id: 70010000018002,
+              sales_status: "onsale",
+              regular_price: { raw_value: "22.49" },
+              discount_price: { raw_value: "2.24" },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    try {
+      const req = new Request(
+        "http://localhost:3000/api/prices?gameId=9911&usNsuid=70010000018001&euNsuid=70010000018002"
+      );
+      const res1 = await pricesGet(req);
+      expect(res1.status).toBe(200);
+      const data1 = (await res1.json()) as {
+        cached: boolean;
+        offers: Array<{
+          region: string;
+          salesStatus: string;
+          regularPrice: number | null;
+          salePrice: number | null;
+          priceUsdEquiv: number | null;
+          discountPct: number;
+        }>;
+      };
+      expect(data1.cached).toBe(false);
+      expect(data1.offers).toHaveLength(2);
+      const us = data1.offers.find((o) => o.region === "US")!;
+      const eu = data1.offers.find((o) => o.region === "EU")!;
+      expect(us.regularPrice).toBe(24.99);
+      expect(us.salePrice).toBeNull();
+      expect(us.discountPct).toBe(0);
+      expect(eu.salePrice).toBe(2.24);
+      expect(eu.discountPct).toBe(90);
+
+      const res2 = await pricesGet(req);
+      const data2 = (await res2.json()) as { cached: boolean; offers: unknown[] };
+      expect(data2.cached).toBe(true);
+      expect(data2.offers).toHaveLength(2);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

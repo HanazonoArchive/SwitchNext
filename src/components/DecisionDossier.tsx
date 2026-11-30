@@ -11,8 +11,10 @@ import {
   UNRATED_VISUAL_STYLE,
 } from "@/lib/ratingStyle";
 import { sanitizeEnglishTags } from "@/lib/tags";
+import type { LiveOfferUpdate } from "@/app/api/prices/route";
 import type {
   DlcItem,
+  EshopOffer,
   GameRecord,
   LibraryStatus,
   ScoreBreakdown,
@@ -70,6 +72,9 @@ export function DecisionDossier({
   >(null);
   const [dlcCacheByGameId, setDlcCacheByGameId] = useState<
     Record<number, DlcItem[]>
+  >({});
+  const [liveOffersByGameId, setLiveOffersByGameId] = useState<
+    Record<number, EshopOffer[]>
   >({});
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -192,6 +197,59 @@ export function DecisionDossier({
     };
   }, [game, dlcCacheByGameId]);
 
+  useEffect(() => {
+    if (!game || liveOffersByGameId[game.id] !== undefined) return;
+    const isNsuid = (v: string | null | undefined) =>
+      Boolean(v && /^\d{10,20}$/.test(v));
+    const usNsuid = game.offers.find((o) => o.region === "US" && isNsuid(o.nsuid))?.nsuid;
+    const euNsuid = game.offers.find((o) => o.region === "EU" && isNsuid(o.nsuid))?.nsuid;
+    const jpNsuid = game.offers.find((o) => o.region === "JP" && isNsuid(o.nsuid))?.nsuid;
+    if (!usNsuid && !euNsuid && !jpNsuid) return;
+
+    let cancelled = false;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ gameId: String(game.id) });
+    if (usNsuid) params.set("usNsuid", usNsuid);
+    if (euNsuid) params.set("euNsuid", euNsuid);
+    if (jpNsuid) params.set("jpNsuid", jpNsuid);
+
+    fetch(`/api/prices?${params.toString()}`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : { offers: [] }))
+      .then((data: { offers?: LiveOfferUpdate[] }) => {
+        if (cancelled) return;
+        const updates = Array.isArray(data.offers) ? data.offers : [];
+        const merged = game.offers.map((orig) => {
+          const hit = updates.find((u) => u.region === orig.region);
+          if (!hit) return orig;
+          return {
+            ...orig,
+            salesStatus: hit.salesStatus,
+            currency: hit.currency,
+            regularPrice: hit.regularPrice,
+            salePrice: hit.salePrice,
+            priceUsdEquiv: hit.priceUsdEquiv,
+            discountPct: hit.discountPct,
+          };
+        });
+        setLiveOffersByGameId((prev) => ({
+          ...prev,
+          [game.id]: merged,
+        }));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setLiveOffersByGameId((prev) => ({
+          ...prev,
+          [game.id]: game.offers,
+        }));
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [game, liveOffersByGameId]);
+
   const handleAnimatedClose = useCallback(() => {
     if (closingRef.current) return;
     closingRef.current = true;
@@ -295,6 +353,14 @@ export function DecisionDossier({
 
   const dlcs = dlcCacheByGameId[game.id];
   const isLoadingDlc = dlcs === undefined;
+  const hasVerifiableNsuid = game.offers.some((o) =>
+    Boolean(o.nsuid && /^\d{10,20}$/.test(o.nsuid))
+  );
+  const resolvedOffers = liveOffersByGameId[game.id] ?? game.offers;
+  const isLoadingLivePrices =
+    hasVerifiableNsuid && liveOffersByGameId[game.id] === undefined;
+  const gameWithResolvedOffers =
+    resolvedOffers === game.offers ? game : { ...game, offers: resolvedOffers };
 
   const matchedText =
     curatedNote?.pulledBy ||
@@ -398,9 +464,10 @@ export function DecisionDossier({
           <DossierDetailsAndMeters game={game} scores={scores} />
 
           <DossierOffersAndDlc
-            game={game}
+            game={gameWithResolvedOffers}
             dlcs={dlcs}
             isLoadingDlc={isLoadingDlc}
+            isLoadingLivePrices={isLoadingLivePrices}
             countryCode={countryCode}
             fxRates={fxRates}
           />

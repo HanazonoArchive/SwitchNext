@@ -150,14 +150,11 @@ export function convertUsdAmount(
   return usdAmount * rate;
 }
 
-export function formatPriceFromUsd(
-  usdAmount: number | null | undefined,
-  countryCode: string,
-  rates: Record<string, number>
+export function formatCurrencyAmount(
+  amount: number | null | undefined,
+  currency: string
 ): string {
-  if (usdAmount == null || !Number.isFinite(usdAmount)) return "—";
-  const { currency } = getEshopCountry(countryCode);
-  const converted = convertUsdAmount(usdAmount, currency, rates);
+  if (amount == null || !Number.isFinite(amount)) return "—";
   const decimals = ZERO_DECIMAL_CURRENCIES.has(currency) ? 0 : 2;
 
   const prefix = CURRENCY_PREFIX_OVERRIDES[currency];
@@ -165,8 +162,13 @@ export function formatPriceFromUsd(
     const formattedNumber = new Intl.NumberFormat("en-US", {
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals,
-    }).format(decimals === 0 ? Math.round(converted) : converted);
-    return prefix.endsWith(" ") || prefix === "S$" || prefix === "RM" || prefix === "S/" || prefix === "R" || prefix === "฿"
+    }).format(decimals === 0 ? Math.round(amount) : amount);
+    return prefix.endsWith(" ") ||
+      prefix === "S$" ||
+      prefix === "RM" ||
+      prefix === "S/" ||
+      prefix === "R" ||
+      prefix === "฿"
       ? `${prefix}${formattedNumber}`
       : `${formattedNumber} ${prefix}`;
   }
@@ -178,8 +180,19 @@ export function formatPriceFromUsd(
       currencyDisplay: "symbol",
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals,
-    }).format(decimals === 0 ? Math.round(converted) : converted);
+    }).format(decimals === 0 ? Math.round(amount) : amount);
   } catch {
-    return `${currency} ${converted.toFixed(decimals)}`;
+    return `${currency} ${amount.toFixed(decimals)}`;
   }
+}
+
+export function formatPriceFromUsd(
+  usdAmount: number | null | undefined,
+  countryCode: string,
+  rates: Record<string, number>
+): string {
+  if (usdAmount == null || !Number.isFinite(usdAmount)) return "—";
+  const { currency } = getEshopCountry(countryCode);
+  const converted = convertUsdAmount(usdAmount, currency, rates);
+  return formatCurrencyAmount(converted, currency);
 }

@@ -186,6 +186,7 @@ export async function fetchEuEshopCatalog(
       currency: "GBP",
       fx,
       includeDelistedTargets: false,
+      verifyAllWithNsuid: true,
     });
   } catch (err) {
     console.warn("[eShop EU] Non-fatal fetch warning:", err);

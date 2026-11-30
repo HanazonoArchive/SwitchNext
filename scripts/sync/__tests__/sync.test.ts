@@ -763,7 +763,13 @@ describe("Ingestion, Deduplication & Anti-Slop Sync Tests", () => {
     });
 
     const items = [
-      makeItem("70010000050255"),
+      {
+        ...makeItem("70010000050255"),
+        regularPrice: 24.99,
+        salePrice: 2.49,
+        priceUsdEquiv: 2.49,
+        discountPct: 90,
+      },
       makeItem("70010000034325"),
       makeItem("70010000004566", true),
     ];
@@ -777,6 +783,7 @@ describe("Ingestion, Deduplication & Anti-Slop Sync Tests", () => {
         fx: { USD: 1, EUR: 0.92, GBP: 0.79, JPY: 152 },
         markNotFoundPhysicalAsDelisted: true,
         includeDelistedTargets: true,
+        verifyAllWithNsuid: true,
       });
 
       expect(items[0].priceUsdEquiv).toBe(9.99);
@@ -784,6 +791,8 @@ describe("Ingestion, Deduplication & Anti-Slop Sync Tests", () => {
       expect(items[0].isDelisted).toBe(false);
 
       expect(items[1].isDelisted).toBe(true);
+      expect(items[1].priceUsdEquiv).toBeNull();
+      expect(items[1].discountPct).toBe(0);
 
       expect(items[2].isDelisted).toBe(true);
       expect(items[2].digitalVersion).toBe(false);

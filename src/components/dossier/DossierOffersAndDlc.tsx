@@ -1,7 +1,11 @@
 "use client";
 
 import { ExternalLink } from "lucide-react";
-import { formatPriceFromUsd, getEshopCountry } from "@/lib/currency";
+import {
+  formatCurrencyAmount,
+  formatPriceFromUsd,
+  getEshopCountry,
+} from "@/lib/currency";
 import { getDossierDisplayOffers } from "@/lib/pricing";
 import { toSafeHttpUrl } from "@/lib/security/inputSanitizer";
 import type { DlcItem, GameRecord } from "@/lib/types";
@@ -10,12 +14,14 @@ export function DossierOffersAndDlc({
   game,
   dlcs,
   isLoadingDlc,
+  isLoadingLivePrices = false,
   countryCode,
   fxRates,
 }: {
   game: GameRecord;
   dlcs: DlcItem[] | undefined;
   isLoadingDlc: boolean;
+  isLoadingLivePrices?: boolean;
   countryCode: string;
   fxRates: Record<string, number>;
 }) {
@@ -28,8 +34,15 @@ export function DossierOffersAndDlc({
   return (
     <>
       <div className="space-y-2">
-        <div className="text-[11px] font-mono uppercase tracking-wider text-[#68707d]">
-          Regional Availability & Pricing
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[11px] font-mono uppercase tracking-wider text-[#68707d]">
+            Regional Availability & Pricing
+          </div>
+          {isLoadingLivePrices && (
+            <span className="text-[10px] font-mono text-[#68707d]">
+              Checking live prices…
+            </span>
+          )}
         </div>
         <div className="border border-[#252a34] rounded overflow-hidden text-xs">
           <table className="w-full text-left font-mono tabular-nums">
@@ -76,13 +89,28 @@ export function DossierOffersAndDlc({
                           : ""}
                       </td>
                       <td className="py-2 px-3 text-[#edeff2]">
-                        {o.priceUsdEquiv != null
-                          ? formatPriceFromUsd(
+                        {o.priceUsdEquiv != null ? (
+                          <span>
+                            {formatPriceFromUsd(
                               o.priceUsdEquiv,
                               selectedCountry.countryCode,
                               fxRates
-                            )
-                          : "—"}
+                            )}
+                            {o.currency !== selectedCountry.currency &&
+                              (o.salePrice ?? o.regularPrice) != null && (
+                                <span className="ml-1.5 text-[10px] text-[#68707d]">
+                                  (
+                                  {formatCurrencyAmount(
+                                    o.salePrice ?? o.regularPrice,
+                                    o.currency
+                                  )}
+                                  )
+                                </span>
+                              )}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td className="py-2 px-3">
                         {safeOfferUrl ? (

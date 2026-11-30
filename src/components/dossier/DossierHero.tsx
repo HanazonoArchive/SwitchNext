@@ -17,7 +17,7 @@ export function DossierHero({
   onAfterAction: () => void;
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const optimized = getOptimizedCoverUrl(game.coverUrl, 640);
+  const optimized = getOptimizedCoverUrl(game.coverUrl, 800);
   const coverSrc =
     failedUrl && failedUrl === optimized && game.coverUrl !== optimized
       ? game.coverUrl
@@ -25,8 +25,8 @@ export function DossierHero({
 
   return (
     <>
-      <div className="flex gap-4">
-        <div className="relative w-36 aspect-video shrink-0 rounded border border-[#252a34] bg-[#0b0d11] overflow-hidden self-start">
+      <div className="space-y-3.5">
+        <div className="relative w-full aspect-video rounded border border-[#252a34] bg-[#0b0d11] overflow-hidden">
           {coverSrc && failedUrl !== coverSrc ? (
             <Image
               src={coverSrc}
@@ -35,7 +35,7 @@ export function DossierHero({
               unoptimized
               loading="eager"
               decoding="async"
-              sizes="144px"
+              sizes="(max-width: 640px) 100vw, 480px"
               onError={() => setFailedUrl(coverSrc)}
               className="object-cover"
             />
@@ -46,11 +46,11 @@ export function DossierHero({
           )}
         </div>
 
-        <div className="flex-1 min-w-0 flex flex-col justify-between gap-2.5">
-          <dl className="grid grid-cols-[68px_1fr] gap-x-3 gap-y-1.5 text-xs items-baseline">
+        <div className="flex flex-col gap-2.5">
+          <dl className="grid grid-cols-[72px_1fr_72px_1fr] gap-x-3 gap-y-1.5 text-xs items-baseline">
             <dt className="text-[11px] font-mono text-[#68707d]">Publisher</dt>
             <dd
-              className="text-[#edeff2] truncate"
+              className="text-[#edeff2] truncate col-span-3"
               title={game.publisherName || "Unknown"}
             >
               {game.publisherName || "Unknown"}
@@ -70,7 +70,7 @@ export function DossierHero({
             </dd>
 
             <dt className="text-[11px] font-mono text-[#68707d]">Release</dt>
-            <dd className="text-[#9ba3b0]">
+            <dd className="text-[#9ba3b0] truncate">
               {formatTierLabel(game.productionTier)} |{" "}
               {formatOriginLabel(game.releaseOrigin)}
             </dd>

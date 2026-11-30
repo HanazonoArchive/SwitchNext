@@ -1,6 +1,7 @@
 import { sanitizeEnglishTags } from "../../../src/lib/tags";
 import { getReleaseYearCeiling } from "../dateBounds";
 import {
+  backfillMissingPricesFromNintendoApi,
   convertToUsd,
   extractProductCodeCore,
   type FxRates,
@@ -279,6 +280,16 @@ export async function fetchJpEshopCatalog(
         })
       );
     }
+
+    await backfillMissingPricesFromNintendoApi({
+      items,
+      country: "JP",
+      lang: "ja",
+      currency: "JPY",
+      fx,
+      includeDelistedTargets: false,
+      verifyAllWithNsuid: true,
+    });
   } catch (err) {
     console.warn("[eShop JP] Non-fatal fetch warning:", err);
   }

@@ -120,6 +120,7 @@ export async function fetchUsEshopCatalog(
       fx,
       markNotFoundPhysicalAsDelisted: true,
       includeDelistedTargets: true,
+      verifyAllWithNsuid: true,
     });
 
     return mapped;

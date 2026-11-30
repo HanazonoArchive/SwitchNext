@@ -1,4 +1,10 @@
+import {
+  fetchLiveNintendoPrices,
+  type LiveNintendoPriceEntry,
+} from "../../../src/lib/eshop/livePrices";
 import type { RegionCode } from "../../../src/lib/types";
+
+export { fetchLiveNintendoPrices, type LiveNintendoPriceEntry };
 
 export interface NormalizedEshopItem {
   region: RegionCode;
@@ -70,90 +76,9 @@ export function convertToUsd(
   return Number((amount / rate).toFixed(2));
 }
 
-export interface LiveNintendoPriceEntry {
-  nsuid: string;
-  salesStatus: string;
-  regularPrice: number | null;
-  salePrice: number | null;
-  discountPct: number;
-}
-
 /**
- * Fetches live storefront prices & sales_status in batches of 50 NSUIDs from
- * Nintendo's public ec.nintendo.com price API to backfill missing feed prices.
- */
-export async function fetchLiveNintendoPrices(
-  country: "US" | "GB" | "JP",
-  lang: "en" | "ja",
-  nsuids: string[],
-  maxItems = 250
-): Promise<Map<string, LiveNintendoPriceEntry>> {
-  const result = new Map<string, LiveNintendoPriceEntry>();
-  const uniqueIds = Array.from(
-    new Set(
-      nsuids
-        .map((id) => id.trim())
-        .filter((id) => /^\d{10,20}$/.test(id))
-    )
-  ).slice(0, maxItems);
-  if (uniqueIds.length === 0) return result;
-
-  const parseRaw = (raw: string | number | null | undefined): number | null => {
-    if (raw == null) return null;
-    const n = typeof raw === "number" ? raw : Number(raw);
-    return Number.isFinite(n) && n >= 0 ? n : null;
-  };
-
-  for (let i = 0; i < uniqueIds.length; i += 50) {
-    const batch = uniqueIds.slice(i, i + 50);
-    const url = `https://api.ec.nintendo.com/v1/price?country=${country}&lang=${lang}&ids=${batch.join(",")}`;
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-      if (!res.ok) continue;
-      const json = (await res.json()) as {
-        prices?: Array<{
-          title_id?: number | string;
-          sales_status?: string;
-          regular_price?: { raw_value?: string | number };
-          discount_price?: { raw_value?: string | number };
-        }>;
-      };
-      for (const row of json.prices ?? []) {
-        const nsuid = row.title_id != null ? String(row.title_id) : "";
-        if (!nsuid) continue;
-        const salesStatus = (row.sales_status ?? "").toLowerCase();
-        const regularPrice = parseRaw(row.regular_price?.raw_value);
-        const rawSale = parseRaw(row.discount_price?.raw_value);
-        const salePrice =
-          rawSale !== null && (regularPrice === null || rawSale < regularPrice)
-            ? rawSale
-            : null;
-        const discountPct =
-          regularPrice !== null &&
-          regularPrice > 0 &&
-          salePrice !== null &&
-          salePrice < regularPrice
-            ? Math.round(((regularPrice - salePrice) / regularPrice) * 100)
-            : 0;
-        result.set(nsuid, {
-          nsuid,
-          salesStatus,
-          regularPrice,
-          salePrice,
-          discountPct,
-        });
-      }
-    } catch {
-      // Non-fatal network warning; callers retain original item data
-    }
-  }
-
-  return result;
-}
-
-/**
- * Queries Nintendo's ec.nintendo.com price API for items lacking feed pricing and
- * applies live price, discount, and termination/cartridge status in place.
+ * Verifies live prices, active discounts, and termination/cartridge status against
+ * Nintendo's public ec.nintendo.com price API in place.
  */
 export async function backfillMissingPricesFromNintendoApi(params: {
   items: NormalizedEshopItem[];
@@ -163,11 +88,12 @@ export async function backfillMissingPricesFromNintendoApi(params: {
   fx: FxRates;
   markNotFoundPhysicalAsDelisted?: boolean;
   includeDelistedTargets?: boolean;
+  verifyAllWithNsuid?: boolean;
 }): Promise<void> {
   const targets = params.items.filter(
     (item) =>
-      item.priceUsdEquiv == null &&
       Boolean(item.nsuid) &&
+      (params.verifyAllWithNsuid || item.priceUsdEquiv == null) &&
       (params.includeDelistedTargets ? true : !item.isDelisted)
   );
   if (targets.length === 0) return;
@@ -175,7 +101,8 @@ export async function backfillMissingPricesFromNintendoApi(params: {
   const livePrices = await fetchLiveNintendoPrices(
     params.country,
     params.lang,
-    targets.map((item) => item.nsuid!)
+    targets.map((item) => item.nsuid!),
+    { concurrency: 6 }
   );
 
   for (const item of targets) {
@@ -194,10 +121,18 @@ export async function backfillMissingPricesFromNintendoApi(params: {
       item.digitalVersion = true;
     } else if (live.salesStatus === "sales_termination") {
       item.isDelisted = true;
+      item.regularPrice = null;
+      item.salePrice = null;
+      item.priceUsdEquiv = null;
+      item.discountPct = 0;
+    } else if (live.salesStatus === "unreleased") {
+      item.salePrice = null;
+      item.discountPct = 0;
     } else if (
       params.markNotFoundPhysicalAsDelisted &&
       live.salesStatus === "not_found" &&
-      item.hasPhysical
+      item.hasPhysical &&
+      item.regularPrice == null
     ) {
       item.digitalVersion = false;
       item.isDelisted = true;
