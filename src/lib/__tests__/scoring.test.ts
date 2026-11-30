@@ -4,10 +4,12 @@ import { buildIdfMap, toTfIdfVector } from "../ranking/text";
 import {
   classifyReleaseOrigin,
   computeBayesianAndEffectiveQuality,
+  computeCraftLegitimacyScore,
   computeHiddenGemScores,
   computePublisherLegitimacyEB,
   detectCloneRisk,
   detectDiscountSpam,
+  isEstablishedPublisher,
   rankCandidatesWithMMR,
   serializeFactPackets,
   wilsonLowerBound,
@@ -300,5 +302,94 @@ describe("Mathematical Scoring & Anti-Slop Suite", () => {
     expect(cachedCold.ranked.map((r) => [r.game.id, r.scores.composite])).toEqual(
       directCold.ranked.map((r) => [r.game.id, r.scores.composite])
     );
+  });
+
+  it("avoids false slop, spam, and clone flags on unreviewed major, physical, or short-title releases", () => {
+    expect(isEstablishedPublisher("SQUARE ENIX")).toBe(true);
+    expect(isEstablishedPublisher("EA Originals")).toBe(true);
+    expect(isEstablishedPublisher("Sea Games")).toBe(false);
+
+    // Physical / major publisher deep sale without Wiki/IGDB reviews is not discount spam
+    expect(
+      detectDiscountSpam({
+        bestDiscountPct: 90,
+        criticCount: 0,
+        userCount: 0,
+        wikiPageviews30d: 0,
+        hasPhysical: true,
+        publisherName: "WB Games",
+      })
+    ).toBe(false);
+
+    expect(
+      detectDiscountSpam({
+        bestDiscountPct: 80,
+        criticCount: 0,
+        userCount: 0,
+        wikiPageviews30d: 0,
+        hasPhysical: false,
+        publisherName: "Electronic Arts",
+      })
+    ).toBe(false);
+
+    // Distinct short titles never false-trigger fake clone risk
+    const cloneRefs = [
+      { title: "SnowRunner", publisherName: "Focus", franchiseId: null },
+      { title: "GRIS", publisherName: "Devolver Digital", franchiseId: null },
+      { title: "#DRIVE", publisherName: "Pixel Perfect Dude", franchiseId: null },
+    ];
+    expect(
+      detectCloneRisk(
+        {
+          title: "Ghostrunner",
+          publisherName: "505 Games",
+          franchiseId: null,
+          criticCount: 0,
+          wikiPageviews30d: 0,
+        },
+        cloneRefs
+      ).cloneRiskScore
+    ).toBe(0);
+    expect(
+      detectCloneRisk(
+        {
+          title: "GRIME",
+          publisherName: "Akupara Games",
+          franchiseId: null,
+          criticCount: 0,
+          wikiPageviews30d: 0,
+        },
+        cloneRefs
+      ).cloneRiskScore
+    ).toBe(0);
+    expect(
+      detectCloneRisk(
+        {
+          title: "DAVE THE DIVER Nintendo Switch 2 Edition",
+          publisherName: "Mintrocket",
+          franchiseId: null,
+          criticCount: 0,
+          wikiPageviews30d: 0,
+        },
+        cloneRefs
+      ).cloneRiskScore
+    ).toBe(0);
+
+    // Unreviewed SQUARE ENIX physical release passes hideSlop threshold (>= 35)
+    const octopathScore = computeCraftLegitimacyScore({
+      criticCount: 0,
+      userCount: 0,
+      wikiPageviews30d: 0,
+      eshopPopularityRank: 301,
+      hasPhysical: true,
+      publisherName: "SQUARE ENIX",
+      publisherLegitimacyEb: 0.08,
+      isSlopMill: false,
+      effectiveQualityScore: 45,
+      isDiscountSpam: false,
+      cloneRiskScore: 0,
+      slopRisk: "none",
+    });
+    expect(octopathScore).toBeGreaterThanOrEqual(50);
   });
 });

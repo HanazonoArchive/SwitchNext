@@ -25,6 +25,9 @@ export function scoreMergedCandidates(candidates: MergedGameCandidate[]): {
         criticCount: c.criticCount,
         userCount: c.userCount,
         wikiPageviews30d: c.wikiPageviews30d,
+        hasPhysical: c.hasPhysical,
+        publisherName: c.publisherName,
+        eshopPopularityRank: c.eshopPopularityRank,
       })
     );
   }
@@ -35,6 +38,7 @@ export function scoreMergedCandidates(candidates: MergedGameCandidate[]): {
       criticCount: c.criticCount,
       wikiPageviews30d: c.wikiPageviews30d,
       eshopPopularityRank: c.eshopPopularityRank,
+      hasPhysical: c.hasPhysical,
       isDiscountSpam: spamFlags.get(c.slug) ?? false,
     }))
   );
@@ -78,6 +82,8 @@ export function scoreMergedCandidates(candidates: MergedGameCandidate[]): {
         franchiseId: c.franchiseId,
         criticCount: c.criticCount,
         wikiPageviews30d: c.wikiPageviews30d,
+        hasPhysical: c.hasPhysical,
+        eshopPopularityRank: c.eshopPopularityRank,
       },
       topRefs
     );
@@ -96,6 +102,7 @@ export function scoreMergedCandidates(candidates: MergedGameCandidate[]): {
       wikiPageviews30d: c.wikiPageviews30d,
       eshopPopularityRank: c.eshopPopularityRank,
       hasPhysical: c.hasPhysical,
+      publisherName: c.publisherName,
       publisherLegitimacyEb: pubStats.legitimacyEb,
       isSlopMill: pubStats.isSlopMill,
       effectiveQualityScore,

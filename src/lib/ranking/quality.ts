@@ -5,6 +5,98 @@ const BAYESIAN_PRIOR_M = 25;
 const BAYESIAN_MEAN_C = 73;
 const UNREVIEWED_PRIOR = 45;
 
+const ESTABLISHED_PUBLISHERS = [
+  "nintendo",
+  "capcom",
+  "square enix",
+  "squaresoft",
+  "bandai namco",
+  "sega",
+  "atlus",
+  "ubisoft",
+  "electronic arts",
+  "warner bros",
+  "wb games",
+  "take-two",
+  "konami",
+  "activision",
+  "bethesda",
+  "microsoft",
+  "xbox",
+  "sony",
+  "cd projekt",
+  "team17",
+  "devolver",
+  "annapurna",
+  "raw fury",
+  "spike chunsoft",
+  "koei tecmo",
+  "marvelous",
+  "falcom",
+  "nis america",
+  "nippon ichi",
+  "arc system works",
+  "thq nordic",
+  "focus entertainment",
+  "focus home",
+  "humble games",
+  "yacht club",
+  "supergiant",
+  "chucklefish",
+  "akupara",
+  "playism",
+  "mintrocket",
+  "dotemu",
+  "frontier",
+  "paradox",
+  "larian",
+  "505 games",
+  "gearbox",
+  "kadokawa",
+  "fromsoftware",
+  "level-5",
+  "level5",
+  "platinumgames",
+  "cygames",
+  "krafton",
+  "kojima",
+  "klei",
+  "team cherry",
+  "motion twin",
+  "concernedape",
+  "tinybuild",
+  "daedalic",
+  "headup",
+  "nacon",
+  "microids",
+  "outright games",
+  "wayforward",
+  "inticreates",
+  "inti creates",
+  "xseed",
+  "aksys",
+  "idea factory",
+  "compile heart",
+  "snk",
+  "taito",
+  "atari",
+] as const;
+
+/**
+ * Checks whether a publisher name belongs to an established retail/AA/AAA/indie house
+ * so missing Wikipedia/IGDB data never falsely labels major catalogs as slop mills.
+ */
+export function isEstablishedPublisher(
+  publisherName: string | null | undefined
+): boolean {
+  const pub = normalizeText(publisherName ?? "");
+  if (!pub) return false;
+  if (/\b(?:ea|2k)\b/.test(pub)) return true;
+  return ESTABLISHED_PUBLISHERS.some(
+    (token) => pub === token || pub.includes(token)
+  );
+}
+
 /**
  * Beta-Binomial Empirical Bayes shrinkage estimator for publisher legitimacy.
  * Prior alpha0=1.5, beta0=3.5 protects small 1-title indies (e.g. ConcernedApe)
@@ -43,7 +135,7 @@ export function wilsonLowerBound(
 /**
  * Day-1 + Rolling Discount-Spam Detector.
  * Uses Wilson lower bound when >=10 days of price history exist,
- * and falls back to Day-1 deep discount + zero external footprint check.
+ * and falls back to Day-1 deep discount + zero external/retail footprint check.
  */
 export function detectDiscountSpam(params: {
   bestDiscountPct: number;
@@ -52,7 +144,18 @@ export function detectDiscountSpam(params: {
   wikiPageviews30d: number;
   obsDays90d?: number;
   deepSaleDays90d?: number;
+  hasPhysical?: boolean;
+  publisherName?: string | null;
+  eshopPopularityRank?: number | null;
 }): boolean {
+  if (
+    params.hasPhysical ||
+    isEstablishedPublisher(params.publisherName) ||
+    (params.eshopPopularityRank != null && params.eshopPopularityRank <= 500)
+  ) {
+    return false;
+  }
+
   const noExternalValidation =
     params.criticCount === 0 &&
     params.userCount < 5 &&
@@ -69,7 +172,8 @@ export function detectDiscountSpam(params: {
 
 /**
  * Asymmetric Fake Clone Detector:
- * Flags unreviewed titles mimicking high-profile games from a different publisher/franchise.
+ * Flags unreviewed digital-only knockoffs mimicking multi-word flagship titles from
+ * a different publisher/franchise without misclassifying distinct short names.
  */
 export function detectCloneRisk(
   candidate: {
@@ -78,6 +182,8 @@ export function detectCloneRisk(
     franchiseId: number | null;
     criticCount: number;
     wikiPageviews30d: number;
+    hasPhysical?: boolean;
+    eshopPopularityRank?: number | null;
   },
   topReferenceTitles: Array<{
     title: string;
@@ -85,10 +191,19 @@ export function detectCloneRisk(
     franchiseId: number | null;
   }>
 ): { cloneRiskScore: number; cloneTargetTitle: string | null } {
-  if (candidate.criticCount >= 3 || candidate.wikiPageviews30d >= 200) {
+  if (
+    candidate.criticCount >= 3 ||
+    candidate.wikiPageviews30d >= 200 ||
+    candidate.hasPhysical ||
+    isEstablishedPublisher(candidate.publisherName) ||
+    (candidate.eshopPopularityRank != null && candidate.eshopPopularityRank <= 500)
+  ) {
     return { cloneRiskScore: 0, cloneTargetTitle: null };
   }
   const candTokens = tokenizeNormalized(candidate.title);
+  if (candTokens.length < 2) {
+    return { cloneRiskScore: 0, cloneTargetTitle: null };
+  }
   const candPub = normalizeText(candidate.publisherName ?? "");
 
   let maxSim = 0;
@@ -106,8 +221,12 @@ export function detectCloneRisk(
     }
 
     const refTokens = tokenizeNormalized(ref.title);
+    if (refTokens.length < 2) continue;
+
     const jw = jaroWinkler(candidate.title, ref.title);
     const softJac = softTokenJaccard(candTokens, refTokens);
+    if (softJac < 0.45) continue;
+
     const combined = 0.55 * jw + 0.45 * softJac;
 
     if (combined > maxSim) {
@@ -238,6 +357,7 @@ export function computeCraftLegitimacyScore(params: {
   wikiPageviews30d: number;
   eshopPopularityRank?: number | null;
   hasPhysical?: boolean;
+  publisherName?: string | null;
   publisherLegitimacyEb: number;
   isSlopMill: boolean;
   effectiveQualityScore: number;
@@ -245,23 +365,33 @@ export function computeCraftLegitimacyScore(params: {
   cloneRiskScore: number;
   slopRisk: SlopRisk;
 }): number {
+  const establishedPub = isEstablishedPublisher(params.publisherName);
   const x1 = Math.min(1, Math.log1p(Math.max(0, params.criticCount)) / Math.log1p(50));
   const x2 = Math.min(1, Math.log1p(Math.max(0, params.userCount)) / Math.log1p(200));
   const x3 = Math.min(1, Math.log1p(Math.max(0, params.wikiPageviews30d)) / Math.log1p(25000));
-  const x4 = Math.max(0, Math.min(1, params.publisherLegitimacyEb));
+  const x4 = Math.max(
+    establishedPub ? 0.65 : 0,
+    Math.min(1, params.publisherLegitimacyEb)
+  );
   const x5 = Math.max(0, Math.min(1, params.effectiveQualityScore / 100));
   const x6 =
     (params.hasPhysical ? 0.5 : 0) +
-    (params.eshopPopularityRank != null && params.eshopPopularityRank <= 300 ? 0.5 : 0);
+    (params.eshopPopularityRank != null && params.eshopPopularityRank <= 500 ? 0.5 : 0);
 
   const pSpam = params.isDiscountSpam ? 1 : 0;
   const pClone = Math.max(0, Math.min(1, params.cloneRiskScore));
   const pSlop =
     params.slopRisk === "high" ? 1 : params.slopRisk === "suspicious" ? 0.5 : 0;
-  const pMill = params.isSlopMill && params.criticCount === 0 ? 1 : 0;
+  const pMill =
+    params.isSlopMill &&
+    params.criticCount === 0 &&
+    !params.hasPhysical &&
+    !establishedPub
+      ? 1
+      : 0;
   const cleanBonus =
     !params.isDiscountSpam &&
-    !params.isSlopMill &&
+    !pMill &&
     params.cloneRiskScore === 0 &&
     params.slopRisk === "none"
       ? 0.65
@@ -297,28 +427,7 @@ export function inferProductionTier(params: {
   if (params.craftLegitimacyScore < 35) return "suspected_slop";
   if (params.releaseOrigin === "retro_reissue") return "retro_reissue";
 
-  const pub = normalizeText(params.publisherName ?? "");
-  const majorPublishers = [
-    "nintendo",
-    "capcom",
-    "square enix",
-    "bandai namco",
-    "sega",
-    "atlus",
-    "ubisoft",
-    "electronic arts",
-    "ea",
-    "warner bros",
-    "2k",
-    "konami",
-    "activision",
-    "bethesda",
-    "microsoft",
-    "xbox",
-    "sony",
-    "cd projekt",
-  ];
-  const isMajorPub = majorPublishers.some((m) => pub.includes(m));
+  const isMajorPub = isEstablishedPublisher(params.publisherName);
   const isIndieTagged = (params.genres ?? []).some(
     (g) => g.toLowerCase() === "indie"
   );

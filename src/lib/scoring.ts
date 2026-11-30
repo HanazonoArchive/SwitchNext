@@ -16,6 +16,7 @@ export {
   computeBayesianAndEffectiveQuality,
   computeCraftLegitimacyScore,
   inferProductionTier,
+  isEstablishedPublisher,
   computeHiddenGemScores,
 } from "./ranking/quality";
 

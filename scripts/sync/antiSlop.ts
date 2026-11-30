@@ -7,6 +7,7 @@ import {
   detectCloneRisk,
   detectDiscountSpam,
   inferProductionTier,
+  isEstablishedPublisher,
   normalizeText,
 } from "../../src/lib/scoring";
 import type { EditionType, SlopRisk } from "../../src/lib/types";
@@ -72,6 +73,7 @@ export interface RawPublisherStatsInput {
   criticCount: number;
   wikiPageviews30d: number;
   eshopPopularityRank: number | null;
+  hasPhysical?: boolean;
   isDiscountSpam: boolean;
 }
 
@@ -99,6 +101,8 @@ export function buildPublisherLegitimacyMap(items: RawPublisherStatsInput[]) {
     const isValidated =
       item.criticCount >= 3 ||
       item.wikiPageviews30d >= 500 ||
+      Boolean(item.hasPhysical) ||
+      isEstablishedPublisher(rawName) ||
       (item.eshopPopularityRank != null && item.eshopPopularityRank <= 1000);
     if (isValidated) entry.validatedTitles += 1;
     if (item.isDiscountSpam) entry.spamTitles += 1;
@@ -119,13 +123,15 @@ export function buildPublisherLegitimacyMap(items: RawPublisherStatsInput[]) {
   >();
 
   for (const [norm, c] of counts.entries()) {
+    const established = isEstablishedPublisher(c.name);
     const eb = computePublisherLegitimacyEB(c.validatedTitles, c.totalTitles);
+    const legitimacyEb = established ? Math.max(0.65, eb.legitimacyEb) : eb.legitimacyEb;
     const confirmedSlopMill =
-      eb.isSlopMill && (c.spamTitles >= 2 || c.totalTitles >= 25);
+      !established && eb.isSlopMill && c.spamTitles >= 2;
     out.set(norm, {
       ...c,
       normalizedName: norm,
-      legitimacyEb: eb.legitimacyEb,
+      legitimacyEb,
       isSlopMill: confirmedSlopMill,
     });
   }
