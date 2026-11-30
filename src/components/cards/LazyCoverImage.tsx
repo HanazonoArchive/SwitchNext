@@ -56,12 +56,6 @@ export function LazyCoverImage({
     >
       {showCover && activeCoverUrl ? (
         <>
-          {!isImageLoaded && (
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 skeleton-shimmer"
-            />
-          )}
           {inView && (
             <Image
               src={activeCoverUrl}

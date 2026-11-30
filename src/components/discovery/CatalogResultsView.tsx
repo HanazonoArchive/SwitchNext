@@ -13,8 +13,9 @@ import type {
   ViewMode,
 } from "@/lib/types";
 import { GameCard } from "../GameCard";
+import { LoadingScreen } from "../LoadingScreen";
 import { ShelfCarousel } from "../ShelfCarousel";
-import { DiscoverySkeleton } from "../SkeletonCards";
+import { DISCOVERY_MODES } from "@/lib/storage/catalogConstants";
 
 export interface CuratedNoteSummary {
   pulledBy: string;
@@ -55,7 +56,7 @@ const LIST_CONTAINER_CLASSES: Record<ViewMode, string> = {
 };
 
 /**
- * Renders catalog loading skeleton, empty filter state, curated shelves, or paginated game cards.
+ * Renders contextual loading state, empty filter state, curated shelves, or paginated game cards.
  */
 export function CatalogResultsView({
   data,
@@ -139,6 +140,21 @@ export function CatalogResultsView({
     );
   };
 
+  const modeLabel =
+    DISCOVERY_MODES.find((m) => m.id === mode)?.label ?? "Matching Games";
+  const loadingLabel = trimmedPrompt
+    ? `Searching catalog for "${trimmedPrompt}"...`
+    : mode !== "balanced"
+      ? `Loading ${modeLabel}...`
+      : currentPage > 1
+        ? `Loading page ${currentPage}...`
+        : "Loading catalog contents...";
+  const loadingDetail = trimmedPrompt
+    ? "Matching titles, aliases, and gameplay tags"
+    : currentPage > 1
+      ? `Fetching page ${currentPage} results with verified pricing & ratings`
+      : "Sorting verified Nintendo Switch games";
+
   return (
     <>
       {errorMsg && (
@@ -148,7 +164,7 @@ export function CatalogResultsView({
       )}
 
       {loading ? (
-        <DiscoverySkeleton viewMode={viewMode} />
+        <LoadingScreen label={loadingLabel} detail={loadingDetail} />
       ) : data && sortedResults.length === 0 ? (
         <div className="py-16 text-center space-y-2 border border-dashed border-[#252a34] rounded-md">
           <Filter className="w-5 h-5 mx-auto text-[#68707d]" />

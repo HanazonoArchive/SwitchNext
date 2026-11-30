@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { LoadingScreen } from "@/components/LoadingScreen";
 import { GameDetailView } from "@/components/game/GameDetailView";
 import { getGameDetailBySlug } from "@/lib/catalog/gameLookup";
 import { getSsrFxRates } from "@/lib/ssrInitialData";
@@ -37,15 +39,11 @@ export async function generateMetadata({
 
 function GameLoadingFallback() {
   return (
-    <div className="min-h-screen bg-[#0e1014] text-[#edeff2] p-6">
-      <div className="max-w-6xl mx-auto space-y-6">
-        <div className="h-12 w-72 rounded skeleton-shimmer" />
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 h-96 rounded-lg border border-[#252a34] skeleton-shimmer" />
-          <div className="lg:col-span-5 h-96 rounded-lg border border-[#252a34] skeleton-shimmer" />
-        </div>
-      </div>
-    </div>
+    <LoadingScreen
+      fullScreen
+      label="Loading game dossier..."
+      detail="Fetching verified reviews, storefront offers, and related games"
+    />
   );
 }
 
@@ -54,6 +52,7 @@ async function GameLoader({
 }: {
   params: Promise<{ slug: string }>;
 }) {
+  await connection();
   const { slug } = await params;
   const [detail, initialFxRates] = await Promise.all([
     getGameDetailBySlug(slug),

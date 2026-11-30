@@ -14,7 +14,7 @@ import { buildBrowseUrl } from "@/lib/navigation/browseParams";
 import { DEFAULT_FILTERS } from "@/lib/storage/catalogConstants";
 import { CurrencyCountrySelect } from "../controls/CurrencyCountrySelect";
 
-export type AppNavTab = "home" | "browse" | "deals" | "switch2" | "library" | "game";
+export type AppNavTab = "home" | "browse" | "library" | "game";
 
 const NAV_ITEMS: Array<{
   id: Exclude<AppNavTab, "library" | "game">;
@@ -23,8 +23,6 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: "home", label: "For You", href: "/" },
   { id: "browse", label: "Browse", href: "/browse" },
-  { id: "deals", label: "Deals", href: "/browse?mode=on_sale" },
-  { id: "switch2", label: "Switch 2", href: "/browse?console=switch2" },
 ];
 
 function HeaderSearchForm({
@@ -153,7 +151,7 @@ export function AppHeader({
     <header className="shrink-0 z-30 border-b border-[#252a34] bg-[#0e1014]/95 backdrop-blur-sm px-4 lg:px-6">
       <div className="h-14 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 shrink-0">
-          {showSidebarToggle && onToggleSidebar && (
+          {showSidebarToggle && onToggleSidebar ? (
             <button
               type="button"
               onClick={onToggleSidebar}
@@ -161,7 +159,7 @@ export function AppHeader({
                 sidebarOpen ? "Hide filters sidebar" : "Show filters sidebar"
               }
               title={sidebarOpen ? "Hide filters" : "Show filters"}
-              className="p-2 rounded bg-transparent hover:bg-[#1c2028] text-[#9ba3b0] hover:text-[#edeff2] inline-flex items-center justify-center transition-colors"
+              className="w-8 h-8 rounded bg-transparent hover:bg-[#1c2028] text-[#9ba3b0] hover:text-[#edeff2] inline-flex items-center justify-center transition-colors"
             >
               {sidebarOpen ? (
                 <PanelLeftClose className="w-4 h-4" />
@@ -169,6 +167,8 @@ export function AppHeader({
                 <PanelLeftOpen className="w-4 h-4" />
               )}
             </button>
+          ) : (
+            <span aria-hidden="true" className="w-8 h-8 shrink-0" />
           )}
 
           <Link

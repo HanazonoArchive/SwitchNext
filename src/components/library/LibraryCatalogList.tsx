@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Check, Heart } from "lucide-react";
 import { buildGameUrl } from "@/lib/navigation/browseParams";
 import type { GameRecord, LibraryStatus } from "@/lib/types";
-import { LibrarySkeletonRows } from "../SkeletonCards";
+import { LoadingScreen } from "../LoadingScreen";
 
 export function LibraryCatalogList({
   isLoadingInitial,
@@ -46,7 +46,15 @@ export function LibraryCatalogList({
       </div>
 
       {isLoadingInitial ? (
-        <LibrarySkeletonRows count={6} />
+        <LoadingScreen
+          compact
+          label={
+            isSearching
+              ? "Searching Nintendo Switch catalog..."
+              : "Loading popular Nintendo Switch titles..."
+          }
+          detail="Indexing verified editions for your library"
+        />
       ) : games.length === 0 ? (
         <p className="text-xs text-[#68707d] py-4 border border-dashed border-[#252a34] rounded text-center">
           No games matched your search.

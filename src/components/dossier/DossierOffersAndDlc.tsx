@@ -1,6 +1,7 @@
 "use client";
 
 import { ExternalLink } from "lucide-react";
+import { InlineLoadingRow } from "@/components/LoadingScreen";
 import {
   formatCurrencyAmount,
   formatPriceFromUsd,
@@ -147,10 +148,7 @@ export function DossierOffersAndDlc({
           )}
         </div>
         {isLoadingDlc ? (
-          <div className="rounded border border-[#252a34] bg-[#0e1014] p-3 space-y-2">
-            <div className="h-3 w-3/4 rounded skeleton-shimmer" />
-            <div className="h-3 w-1/2 rounded skeleton-shimmer" />
-          </div>
+          <InlineLoadingRow label="Checking eShop DLC & add-ons..." />
         ) : !dlcs || dlcs.length === 0 ? (
           <div className="rounded border border-[#252a34] bg-[#0e1014] px-3.5 py-2.5 text-[11px] text-[#68707d]">
             No standalone DLC or expansion passes found on eShop.

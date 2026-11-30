@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { isDatabaseConfigured } from "@/db/client";
-import { DiscoverySkeleton } from "@/components/SkeletonCards";
+import { LoadingScreen } from "@/components/LoadingScreen";
 import { BrowseView } from "@/components/browse/BrowseView";
 import { executeDiscoverRequest } from "@/lib/discoverService";
 import { parseBrowseSearchParams } from "@/lib/navigation/browseParams";
@@ -16,11 +17,11 @@ export const metadata: Metadata = {
 
 function BrowseLoadingFallback() {
   return (
-    <div className="min-h-screen bg-[#0e1014] text-[#edeff2] p-6">
-      <div className="max-w-7xl mx-auto">
-        <DiscoverySkeleton viewMode="tile" />
-      </div>
-    </div>
+    <LoadingScreen
+      fullScreen
+      label="Loading Switch catalog browser..."
+      detail="Applying filters, verified pricing, and sorted pages"
+    />
   );
 }
 
@@ -29,6 +30,7 @@ async function BrowseContent({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await connection();
   const resolved = await searchParams;
   const urlState = parseBrowseSearchParams(resolved);
   const fxPromise = getSsrFxRates();

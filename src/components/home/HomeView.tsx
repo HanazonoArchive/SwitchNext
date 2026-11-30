@@ -14,7 +14,7 @@ import {
 import { OnboardingQuiz } from "@/components/OnboardingQuiz";
 import { OverlayScrollArea } from "@/components/OverlayScroll";
 import { ShelfCarousel } from "@/components/ShelfCarousel";
-import { DiscoverySkeleton } from "@/components/SkeletonCards";
+import { LoadingScreen } from "@/components/LoadingScreen";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { useDiscoverCatalog } from "@/hooks/useDiscoverCatalog";
 import { useFxRates } from "@/hooks/useFxRates";
@@ -187,7 +187,14 @@ export function HomeView({
           )}
 
           {loading && visibleShelves.length === 0 ? (
-            <DiscoverySkeleton viewMode="tile" />
+            <LoadingScreen
+              label="Loading For You picks..."
+              detail={
+                library.length > 0
+                  ? "Tailoring recommendations from your library"
+                  : "Curating verified Switch & Switch 2 highlights"
+              }
+            />
           ) : (
             <div className="space-y-8">
               {visibleShelves.map((shelf) => (
@@ -209,19 +216,19 @@ export function HomeView({
           <section className="rounded-lg border border-[#252a34] bg-[#15181e]/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-medium text-[#edeff2]">
-                Ready to filter, sort, and paginate?
+                Ready to browse games?
               </h2>
               <p className="text-xs text-[#68707d]">
                 {totalCatalogCount > 0
-                  ? `Search and filter across ${totalCatalogCount.toLocaleString()} verified Nintendo Switch titles with consistent pages.`
-                  : "Filter by genre, price, playtime, physical cart, region, and more."}
+                  ? `Explore ${totalCatalogCount.toLocaleString()} verified Nintendo Switch & Switch 2 titles with filters, deals, and sorting.`
+                  : "Explore verified Nintendo Switch & Switch 2 games with filters, deals, and sorting."}
               </p>
             </div>
             <Link
               href="/browse"
               className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded border border-[#252a34] bg-[#1c2028] hover:border-[#3c4454] text-xs font-medium text-[#edeff2] transition-colors"
             >
-              Go to Catalog Browser <ArrowRight className="w-3.5 h-3.5" />
+              Browse Games <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </section>
         </main>

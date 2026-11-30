@@ -7,7 +7,7 @@ import { CatalogResultsView } from "@/components/discovery/CatalogResultsView";
 import { ModeToolbar } from "@/components/discovery/ModeToolbar";
 import { PaginationBar } from "@/components/discovery/PaginationBar";
 import { SearchStatusBar } from "@/components/discovery/SearchStatusBar";
-import { AppHeader, type AppNavTab } from "@/components/layout/AppHeader";
+import { AppHeader } from "@/components/layout/AppHeader";
 import { FilterSidebar } from "@/components/layout/FilterSidebar";
 import { useDiscoverCatalog } from "@/hooks/useDiscoverCatalog";
 import { useFxRates } from "@/hooks/useFxRates";
@@ -137,20 +137,13 @@ export function BrowseView({
   const rangeStart = browseTotalCount === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const rangeEnd = Math.min(currentPage * PAGE_SIZE, browseTotalCount);
 
-  const activeTab: AppNavTab =
-    filters.mode === "on_sale"
-      ? "deals"
-      : filters.consoleTarget === "switch2" || filters.mode === "switch2_picks"
-        ? "switch2"
-        : "browse";
-
   return (
     <div
       ref={workspaceRef}
       className="h-screen flex flex-col overflow-hidden bg-[#0e1014] text-[#edeff2]"
     >
       <AppHeader
-        activeTab={activeTab}
+        activeTab="browse"
         showSidebarToggle
         sidebarOpen={prefs.sidebarOpen}
         onToggleSidebar={toggleSidebar}
