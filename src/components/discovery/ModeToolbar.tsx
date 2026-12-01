@@ -36,51 +36,45 @@ export function ModeToolbar({
   onRefresh: () => void;
 }) {
   return (
-    <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-3 pb-3 border-b border-[#252a34]">
-      <div className="flex flex-col gap-1.5 min-w-0">
-        {[DISCOVERY_MODES.slice(0, 6), DISCOVERY_MODES.slice(6)].map(
-          (rowModes, rowIdx) => (
-            <div key={rowIdx} className="flex flex-wrap items-center gap-1.5">
-              {rowModes.map((m) => {
-                const isButtonLoading = isBusy && loadingMode === m.id;
-                const isSelected =
-                  isButtonLoading || (!loadingMode && filters.mode === m.id);
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    disabled={isBusy}
-                    aria-busy={isButtonLoading}
-                    onClick={() =>
-                      onUpdateFilters((prev) =>
-                        prev.mode === m.id ? prev : { ...prev, mode: m.id }
-                      )
-                    }
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded border transition-colors ${
-                      isSelected
-                        ? "bg-[#c94a43] border-[#c94a43] text-white font-medium"
-                        : "bg-[#15181e] border-[#252a34] text-[#9ba3b0] hover:text-[#edeff2]"
-                    } ${
-                      isBusy
-                        ? isButtonLoading
-                          ? "cursor-wait opacity-90"
-                          : "opacity-50 cursor-not-allowed"
-                        : ""
-                    }`}
-                  >
-                    {isButtonLoading && (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    )}
-                    <span>{m.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )
-        )}
+    <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-3 xl:gap-4 pb-3 border-b border-[#252a34]">
+      <div className="xl:flex-1 min-w-0 flex flex-wrap items-center gap-1.5">
+        {DISCOVERY_MODES.map((m) => {
+          const isButtonLoading = isBusy && loadingMode === m.id;
+          const isSelected =
+            isButtonLoading || (!loadingMode && filters.mode === m.id);
+          return (
+            <button
+              key={m.id}
+              type="button"
+              disabled={isBusy}
+              aria-busy={isButtonLoading}
+              onClick={() =>
+                onUpdateFilters((prev) =>
+                  prev.mode === m.id ? prev : { ...prev, mode: m.id }
+                )
+              }
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded border whitespace-nowrap transition-colors ${
+                isSelected
+                  ? "bg-[#c94a43] border-[#c94a43] text-white font-medium"
+                  : "bg-[#15181e] border-[#252a34] text-[#9ba3b0] hover:text-[#edeff2]"
+              } ${
+                isBusy
+                  ? isButtonLoading
+                    ? "cursor-wait opacity-90"
+                    : "opacity-50 cursor-not-allowed"
+                  : ""
+              }`}
+            >
+              {isButtonLoading && (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              )}
+              <span>{m.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 shrink-0">
+      <div className="flex flex-wrap items-center gap-2 xl:shrink-0">
         <StyledSelect
           value={sortBy}
           className="w-44"
