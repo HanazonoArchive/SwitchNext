@@ -17,6 +17,7 @@ import {
   buildLibraryVerdict,
   HAS_JAPANESE_REGEX,
 } from "@/components/dossier/dossierFormatters";
+import { AppFooter } from "@/components/layout/AppFooter";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { useFxRates } from "@/hooks/useFxRates";
 import {
@@ -239,6 +240,8 @@ export function GameDetailView({
             </section>
           )}
         </main>
+
+        <AppFooter className="max-w-6xl mx-auto mt-8" />
       </OverlayScrollArea>
     </div>
   );

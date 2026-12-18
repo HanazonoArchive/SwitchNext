@@ -15,6 +15,7 @@ import { OnboardingQuiz } from "@/components/OnboardingQuiz";
 import { OverlayScrollArea } from "@/components/OverlayScroll";
 import { ShelfCarousel } from "@/components/ShelfCarousel";
 import { LoadingScreen } from "@/components/LoadingScreen";
+import { AppFooter } from "@/components/layout/AppFooter";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { useDiscoverCatalog } from "@/hooks/useDiscoverCatalog";
 import { useFxRates } from "@/hooks/useFxRates";
@@ -232,6 +233,8 @@ export function HomeView({
             </Link>
           </section>
         </main>
+
+        <AppFooter className="max-w-7xl mx-auto mt-8" />
       </OverlayScrollArea>
     </div>
   );

@@ -14,6 +14,7 @@ import { CatalogResultsView } from "@/components/discovery/CatalogResultsView";
 import { ModeToolbar } from "@/components/discovery/ModeToolbar";
 import { PaginationBar } from "@/components/discovery/PaginationBar";
 import { SearchStatusBar } from "@/components/discovery/SearchStatusBar";
+import { AppFooter } from "@/components/layout/AppFooter";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { FilterSidebar } from "@/components/layout/FilterSidebar";
 import { useDiscoverCatalog } from "@/hooks/useDiscoverCatalog";
@@ -286,6 +287,8 @@ export function BrowseView({
                 onGoToPage={scrollWorkspaceTop}
               />
             </main>
+
+            <AppFooter />
           </OverlayScrollArea>
         </div>
       </div>

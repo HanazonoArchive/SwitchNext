@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Search, Upload } from "lucide-react";
 import { OverlayScrollArea } from "@/components/OverlayScroll";
+import { AppFooter } from "@/components/layout/AppFooter";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { LibraryCatalogList } from "@/components/library/LibraryCatalogList";
 import { LibraryExcludedList } from "@/components/library/LibraryExcludedList";
@@ -278,6 +279,8 @@ export function LibraryView({
             </section>
           </div>
         </main>
+
+        <AppFooter className="max-w-6xl mx-auto mt-8" />
       </OverlayScrollArea>
     </div>
   );

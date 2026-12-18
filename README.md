@@ -1,11 +1,14 @@
 <div align="center">
 
+**Live App: [https://switchnext.vercel.app](https://switchnext.vercel.app)**
+
 <img src="docs/images/switchnext-logo.jpg" alt="SwitchNext Logo" width="116" />
 
 # SwitchNext
 
-**Nintendo Switch & Switch 2 game discovery powered by verified eShop catalog data, Bayesian quality scoring, and library-aware ranking.**
+**An independent fan-made Nintendo Switch & Switch 2 game finder covering over 10,800 games across the US, EU, and JP eShops, powered by Bayesian quality scoring and library-aware ranking.**
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-switchnext.vercel.app-c94a43?style=flat-square)](https://switchnext.vercel.app)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16.4-0e1014?style=flat-square&logo=next.js&logoColor=edeff2)](https://nextjs.org)
 [![React 19](https://img.shields.io/badge/React-19.3-0e1014?style=flat-square&logo=react&logoColor=61dafb)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-0e1014?style=flat-square&logo=typescript&logoColor=3178c6)](https://www.typescriptlang.org)
@@ -13,6 +16,8 @@
 [![Neon Postgres](https://img.shields.io/badge/Neon-Postgres_%2B_Drizzle-0e1014?style=flat-square&logo=postgresql&logoColor=3fb978)](https://neon.tech)
 
 </div>
+
+> **Fan Project:** SwitchNext is an independent fan project and is not affiliated with, endorsed by, or connected to Nintendo. All game titles, artwork, and trademarks belong to their respective owners.
 
 ---
 
@@ -22,7 +27,7 @@
 
 ## Why SwitchNext?
 
-Browsing thousands of eShop releases makes it hard to tell well-received games apart from discount-spam bundles and cloud-only ports. **SwitchNext** combines official regional Nintendo eShop catalogs (US, EU, JP), critic and player scores, playtime estimates, and empirical-Bayes publisher legitimacy scoring in one discovery workspace.
+Browsing over 10,800 Switch & Switch 2 eShop releases makes it hard to tell well-received games apart from discount-spam bundles and cloud-only ports. **SwitchNext** combines official regional Nintendo eShop catalogs (US, EU, JP), critic and player scores, playtime estimates, and empirical-Bayes publisher legitimacy scoring in one discovery workspace.
 
 ### Core Capabilities
 
@@ -187,8 +192,11 @@ npm run start
 
 ## How Scores Work
 
-- **Overall Quality (`0–100`)**: Combines critic reviews (`criticCount`, weighted 2x) and player reviews (`userCount`) using Bayesian shrinkage toward a mean prior (`M=25`, `C=73`), with bounded uplift for titles improved by post-launch patches.
+- **Overall Quality (`0–100`) — Why Bayesian Instead of a Simple Average**: A plain average treats a game with **1 review at 98/100** as better than a proven favorite with **60 critic reviews averaging 94/100 and 200 player reviews averaging 92/100**. To prevent tiny sample sizes from rigging the rankings, SwitchNext starts every rated game from a neutral baseline ("prior") of **73/100** worth **25 virtual reviews** (`C=73`, `M=25`), then blends in real critic reviews (weighted `2x`) and player reviews (`1x`).
+  - A game with 1 critic score of `98` gets pulled toward the baseline (~`74.9`) because there isn't enough evidence yet.
+  - A game with 60 critic reviews and 200 player reviews outweighs the 25-review baseline and keeps its ~`91.3` earned score.
+  - Games significantly improved by post-launch patches receive a bounded uplift (`postLaunchRedemption` / strong player-vs-critic delta).
 - **Unrated (`—`)**: When a game has `0` critic reviews and `0` player reviews, ranking math uses an internal prior (`45`) purely for tie-breaking, while cards and the Dossier badge render a neutral `—` ("Not enough reviews yet") and replace the rating bar with plain text. Setting **Min Quality Score** hides unrated titles.
-- **Track Record & Hidden Gem (`0–100`)**: Track Record reflects Empirical-Bayes publisher legitimacy, review footprint, and Wikipedia readership (or displays `"Limited data: score is mostly neutral by default"` when those signals are absent). Hidden Gem compares Bayesian review quality against mainstream buzz (`wikiPageviews30d` + review counts), and shows `"Not enough review data to judge"` for unrated games.
+- **Track Record & Hidden Gem (`0–100`)**: Track Record blends a publisher's share of validated games with a conservative baseline (`alpha0=1.5`, `beta0=3.5`)—so a 1-game indie isn't penalized for a small catalog, while a publisher flooding the store with dozens of unreviewed games gets flagged—alongside review footprint and Wikipedia readership (displaying `"Limited data: score is mostly neutral by default"` when those signals are absent). Hidden Gem compares Bayesian review quality against mainstream buzz (`wikiPageviews30d` + review counts), and shows `"Not enough review data to judge"` for unrated games.
 - **Taste Match & Personalized Shelves**: Computes TF-IDF cosine similarity and IGDB similarity links from your **Loved**/**Owned**/**Skipped** library and active mood filters. Personalized shelves only include titles meeting the `tasteMatch >= 15` threshold and fall back to non-personalized titles when too few matches exist.
 - **Cross-Region Matching (US, EU, JP)**: Sync links regional listings in priority order by Switch `applicationId` prefix, 4-character core product code (`HAC`/`BEE`/JP `icode`), normalized title and `alternativeNames`, Wikidata EN/JA title mapping, bilingual Latin prefixes, and conservative publisher + release-year matching with title/cover corroboration. JP listings whose descriptions state Japanese is unsupported (`本作は日本語に対応しておりません`) are labeled `"JP eShop listing"` rather than `"JP eShop exclusive"` and excluded from **Imports & Niche**.
